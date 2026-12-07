@@ -1,0 +1,408 @@
+import { useEffect, useEffectEvent, useId, useRef } from 'react';
+import { ChevronUp } from 'lucide-react';
+import { Money } from '@/components/ui/amount';
+import { Button } from '@/components/ui/button';
+import { MiddleTruncate } from '@/components/ui/middle-truncate';
+import { formatMoney } from '@/lib/format';
+import { formatDate } from '@/lib/format-date';
+import { cn } from '@/lib/utils';
+import type {
+  ItemEstimateView,
+  TotalEstimateView,
+} from '../utils/live-estimate';
+import { minimumOrderAmount } from '../utils/quote-sheet';
+import { AMOUNT_ROW, SupplyRow, VatRow } from './amount-rows';
+import { TotalLine, totalCaption } from './total-line';
+
+type EstimateTotalShown = Extract<TotalEstimateView, { kind: 'total' }>;
+
+/**
+ * 02 조건 칸 아래: 고른 파일의 금액을 아직 낼 수 없을 때 그 까닭 (docs/screens.md 5장 25번).
+ * 금액이 나오면 그리지 않는다. 고객 화면 금액은 부가세 포함으로 맞추는데 파일별 부가세 포함 금액은 응답에 없어(합계에서 반올림한 뒤 부가세를 붙인다)
+ * 파일 금액(부가세 전)은 '금액 자세히'에만 두고, 낼 돈은 아래 바 합계 하나로 둔다 (docs/ui-rules.md 3.15, S15P31D110-330)
+ */
+export function ItemEstimate({
+  view,
+  label = '이 파일 예상 금액',
+  className,
+}: Readonly<{
+  view: ItemEstimateView;
+  /** 05-2 조건 바꾸기는 '이 품목 금액' */
+  label?: string;
+  className?: string;
+}>) {
+  if (view.kind === 'price') return null;
+  return (
+    <dl
+      aria-live="polite"
+      className={cn('grid gap-1 border-t border-border pt-4', className)}
+    >
+      <div className={AMOUNT_ROW}>
+        <dt className="text-label font-semibold">{label}</dt>
+        <dd className="text-label text-muted-foreground">
+          {view.kind === 'undecided'
+            ? '운영자가 확인하고 알려드려요'
+            : view.text}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+/**
+ * 02 아래 바 '견적 받기' 왼쪽: 예상 금액 합계(부가세 포함) · 예상 납기 (docs/screens.md 5장 25번).
+ * 금액을 정하지 못한 품목이 있으면(partial) "지금까지 예상 금액"으로 쓰고 그 품목은 나중에 더한다고 알린다. 빠진 것보다 지금 상태를 말한다.
+ * 이때 납기 · 최소 주문 금액은 확정해 안내하지 않는다 (docs/quote-api-guide.md).
+ * 안내는 할 일이 있을 때만 한 줄 더 둔다. 다시 계산하는 동안에도 줄 수를 그대로 두어 아래 바 높이가 바뀌지 않는다.
+ * 좁은 화면에서는 합계 한 줄만 보이고, 자세히를 누르면 납기 · 안내 · 금액 자세히를 펼친다.
+ * 펼친 뒤 바깥을 누르거나 Esc를 누르면 닫는다(넓은 화면의 창이 조건 칸을 가리지 않게)
+ */
+export function EstimateTotal({
+  view,
+  onRetry,
+  open = false,
+  onOpenChange,
+  label,
+  change = null,
+  dueChange = null,
+  detail = true,
+  align = 'end',
+  stackPhone = false,
+  showDue = true,
+  className,
+}: Readonly<{
+  view: TotalEstimateView;
+  onRetry: () => void;
+  requestedDueDate: string | null;
+  /** 금액 자세히를 펼쳤는지. detail이 false면 쓰지 않는다 */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** 합계 이름. 05-2 조건 바꾸기는 '지금 견적 합계' · '바꾼 견적 합계'. 금액을 정하지 못한 품목이 있으면 '지금까지 예상 금액' */
+  label?: string;
+  /** 05-2 조건 바꾸기: 지금 견적서보다 합계가 바뀐 금액. 모르면(다시 계산하는 중 · 바꾸지 않음) null. 좁은 화면에서도 접지 않는다 */
+  change?: number | null;
+  /** 05-2 조건 바꾸기: 지금 견적서보다 예상 납기가 바뀐 날 수(늦어지면 +). change와 같은 줄에 붙인다 */
+  dueChange?: number | null;
+  /**
+   * '자세히' 버튼과 금액 자세히를 둔다. 05-2 조건 바꾸기는 합계 · 차액만 보여 끈다(2차 QA 11).
+   * 끄면 부가세 · 안내 줄을 좁은 화면에서도 접지 않는다
+   */
+  detail?: boolean;
+  /** 넓은 화면에서 글을 붙일 쪽. 02 아래 바는 버튼 옆 오른쪽, 05-2는 아래 줄 왼쪽 */
+  align?: 'start' | 'end';
+  /** 좁은 화면에서 이름을 금액 위에 쌓는다. 02 아래 바가 금액과 견적 받기를 한 줄에 둘 때 */
+  stackPhone?: boolean;
+  /** 합계 위 예상 납기. 02는 희망 수령일 칸 아래에 두어 끈다 (2026-11-13 QA 85번) */
+  showDue?: boolean;
+  /** 아래 바 안 자리 (넓은 화면의 줄 · 칸) */
+  className?: string;
+}>) {
+  const controlsId = useId();
+  const root = useRef<HTMLDivElement>(null);
+  const expanded = detail && open;
+  // 띄운 창일 때만 바깥 누름 · Esc로 닫는다
+  const shown = expanded && view?.kind === 'total';
+  const close = useEffectEvent(() => onOpenChange?.(false));
+  useEffect(() => {
+    if (!shown) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && root.current?.contains(event.target))
+        return;
+      close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [shown]);
+  if (!view) return null;
+  if (view.kind === 'failed') {
+    return (
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-2 lg:justify-end',
+          className,
+        )}
+      >
+        {/* 새로 생기는 실패 안내라 alert로 읽힌다 (docs/ui-rules.md 10.4) */}
+        <p role="alert" className="text-label text-warning">
+          금액을 계산하지 못했어요
+        </p>
+        <Button variant="quiet" onClick={onRetry}>
+          다시 계산하기
+        </Button>
+      </div>
+    );
+  }
+  if (view.kind === 'text') {
+    return (
+      <p
+        className={cn(
+          'text-label text-muted-foreground lg:text-right',
+          className,
+        )}
+      >
+        {view.text}
+      </p>
+    );
+  }
+
+  const { summary, undecided, lines, updating } = view;
+  const expected = shownDueDate(summary, showDue);
+  const notices = totalNotices(summary);
+  const end = align === 'end';
+  return (
+    <div
+      ref={root}
+      className={cn(
+        // 넓은 화면의 금액 자세히 창은 이 칸(합계 · 자세히 버튼) 바로 위에 오른쪽을 맞춰 띄운다
+        'relative flex flex-wrap items-start gap-x-1',
+        end && 'lg:justify-end',
+        className,
+      )}
+    >
+      {/* 합계 · 차액 · 안내가 바뀌면 읽어 준다(펼침 버튼은 빼고). 다시 계산하는 동안은 기다렸다 읽는다 */}
+      <div
+        aria-live="polite"
+        aria-busy={updating}
+        className={cn(
+          'grid min-w-0 flex-1 gap-0.5 lg:flex-none',
+          end && 'lg:justify-items-end',
+        )}
+      >
+        {expected && (
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-caption text-muted-foreground">
+              예상 납기
+            </span>
+            <span className="text-title font-semibold tabular-nums">
+              {formatDate(expected)}
+            </span>
+          </p>
+        )}
+        <TotalLine
+          label={totalLabel(undecided, label)}
+          amount={summary.totalWithVat}
+          updating={updating}
+          className={cn(
+            stackPhone && 'max-lg:flex-col max-lg:items-start max-lg:gap-0',
+          )}
+        />
+        {change !== null && (
+          <ChangeLine change={change} dueChange={dueChange} />
+        )}
+        <div
+          className={cn(
+            'grid gap-0.5',
+            end && 'lg:justify-items-end',
+            detail && !open && 'max-lg:sr-only',
+          )}
+        >
+          <p className="text-caption text-muted-foreground">
+            {totalCaption(null)}
+            {undecided > 0 && ` · 파일 ${undecided}개는 나중에 더해요`}
+          </p>
+          {notices.map((notice) => (
+            <p
+              key={notice.text}
+              className={cn('text-caption', notice.className)}
+            >
+              {notice.text}
+            </p>
+          ))}
+        </div>
+      </div>
+      {detail && (
+        <button
+          type="button"
+          // 보이는 글(자세히 · 접기)을 담아 무엇을 여는지 밝힌다
+          aria-label={open ? '금액 접기' : '금액 자세히'}
+          aria-expanded={open}
+          // 닫혀 있으면 창이 없어 가리킬 곳이 없다
+          aria-controls={open ? controlsId : undefined}
+          onClick={() => onOpenChange?.(!open)}
+          // 글자('자세히' ↔ '접기')가 바뀌어도 폭이 같아 옆 금액이 움직이지 않게 한다 (2026-11-13 QA 86번)
+          className="-mt-1.5 inline-flex min-h-11 min-w-18 shrink-0 items-center justify-center gap-0.5 rounded-button px-2 text-caption text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {open ? '접기' : '자세히'}
+          <ChevronUp
+            aria-hidden="true"
+            className={cn('size-4 transition-transform', open && 'rotate-180')}
+          />
+        </button>
+      )}
+      {expanded && (
+        <EstimateDetail id={controlsId} summary={summary} lines={lines} />
+      )}
+    </div>
+  );
+}
+
+/** 합계 위 예상 납기. 금액을 정하지 못한 품목이 있거나 납기를 따로 두는 화면이면 두지 않는다 */
+function shownDueDate(
+  summary: { partial: boolean; expectedDueDate: string | null },
+  showDue: boolean,
+) {
+  return summary.partial || !showDue ? null : summary.expectedDueDate;
+}
+
+/** 합계 이름. 금액을 정하지 못한 품목이 있으면 '지금까지 예상 금액' */
+function totalLabel(undecided: number, label: string | undefined) {
+  return undecided > 0 ? '지금까지 예상 금액' : (label ?? '예상 금액 합계');
+}
+
+/**
+ * 05-2 조건 바꾸기: 바꿔서 얼마나 달라졌는지가 가장 궁금한 값이라 좁은 화면에서도 접지 않는다.
+ * 오르면(늦어지면) 경고색, 내리면(빨라지면) 성공색이고 글로도 알린다(색만으로 구분하지 않는다)
+ */
+function ChangeLine({
+  change,
+  dueChange,
+}: Readonly<{ change: number; dueChange: number | null }>) {
+  return (
+    <p className="text-caption">
+      <span className={changeTone(change)}>{changeText(change)}</span>
+      {dueChange !== null && dueChange !== 0 && (
+        <>
+          <span className="text-muted-foreground"> · </span>
+          <span className={changeTone(dueChange)}>{dueText(dueChange)}</span>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** 05-2 조건 바꾸기: 지금 견적서와 비교한 합계 */
+function changeText(change: number) {
+  if (change === 0) return '기존 견적과 금액이 같아요';
+  return `기존 견적보다 ${formatMoney(Math.abs(change))} ${change > 0 ? '비싸져요' : '저렴해져요'}`;
+}
+
+/** 05-2 조건 바꾸기: 지금 견적서와 비교한 예상 납기 */
+function dueText(days: number) {
+  return `납기 ${Math.abs(days)}일 ${days > 0 ? '늦어요' : '빨라요'}`;
+}
+
+/** 금액 · 납기 차이 색: 늘면 경고, 줄면 성공 */
+function changeTone(change: number) {
+  if (change > 0) return 'text-warning';
+  if (change < 0) return 'text-success';
+  return 'text-muted-foreground';
+}
+
+/** 합계 아래 안내: 할 일이 있을 때만. 주문을 막는 최소 주문 금액을 먼저, 그다음 희망 수령일보다 늦음 */
+function totalNotices(summary: EstimateTotalShown['summary']) {
+  const notices: { text: string; className: string }[] = [];
+  if (!summary.partial && !summary.minimumOrderMet) {
+    notices.push({
+      text: `최소 주문까지 ${formatMoney(summary.shortfallKrw)} 남았어요`,
+      className: 'text-info',
+    });
+  }
+  return notices;
+}
+
+/**
+ * 금액 자세히: 03 견적 금액과 같은 줄 (파일별 금액 → 부가세 전 금액 → 부가세 → 합계 → 최소 주문 금액).
+ * 좁은 화면은 펼친 아래 바 안에 둔다. 넓은 화면은 누른 '자세히' 바로 위에 오른쪽을 맞춰 띄운다.
+ * 왼쪽 끝(3D 미리보기 쪽)에 띄우면 누른 곳과 멀어 어디서 열렸는지 찾아야 했다. 잠깐 보는 창이라 바깥을 누르거나 Esc로 닫으면
+ * 아래 AI 입력창이 다시 보인다 (S15P31D110-326 → -345). 창에 이름을 단다
+ */
+function EstimateDetail({
+  id,
+  summary,
+  lines,
+}: Readonly<{
+  id: string;
+  summary: EstimateTotalShown['summary'];
+  lines: EstimateTotalShown['lines'];
+}>) {
+  return (
+    <section
+      id={id}
+      aria-label="금액 자세히"
+      className="mt-2 grid basis-full gap-3 border-t border-border pt-3 text-label lg:absolute lg:right-0 lg:bottom-full lg:mt-0 lg:mb-4 lg:w-80 lg:rounded-card lg:border-2 lg:border-primary/70 lg:bg-card lg:p-4 lg:shadow-dialog lg:ring-4 lg:ring-primary/15"
+    >
+      <h3 aria-hidden="true" className="font-semibold max-lg:hidden">
+        금액 자세히
+      </h3>
+      <FileLinesBasis />
+      <dl className="grid gap-2">
+        <DetailRows summary={summary} lines={lines} />
+        <div className={AMOUNT_ROW}>
+          <dt className="font-semibold">
+            {summary.partial ? '부분 합계' : '합계'}
+          </dt>
+          <dd>
+            <Money amount={summary.totalWithVat} className="font-semibold" />
+          </dd>
+        </div>
+        {/* 최소 주문 금액은 부가세 포함 합계와 견준다. 그래서 합계 바로 아래에 둔다 (4차 QA 7번) */}
+        {!summary.partial && !summary.minimumOrderMet && (
+          <div className={AMOUNT_ROW}>
+            <dt className="text-info">최소 주문 금액 (부가세 포함)</dt>
+            <dd className="text-info">
+              <Money amount={minimumOrderAmount(summary)} />
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+/** 파일별 금액이 부가세 전이라고 밝힌다. 고객 화면에서 부가세 전 금액은 금액 자세히에만 있다 (S15P31D110-330) */
+function FileLinesBasis() {
+  return (
+    <p className="-mb-1 text-caption text-muted-foreground">
+      파일별 금액 · 부가세 전
+    </p>
+  );
+}
+
+/** 금액 자세히의 줄: 파일별 금액(05-2는 바뀐 품목의 차이까지) → 부가세 전 금액 → 부가세 */
+function DetailRows({
+  summary,
+  lines,
+}: Readonly<{
+  summary: EstimateTotalShown['summary'];
+  lines: EstimateTotalShown['lines'];
+}>) {
+  return (
+    <>
+      {lines.map((line) => (
+        <div key={line.itemNo} className={AMOUNT_ROW}>
+          <dt className="min-w-0 font-filename text-muted-foreground">
+            <MiddleTruncate text={line.name} />
+          </dt>
+          <dd>
+            {line.lineTotal === null ? (
+              <span className="text-muted-foreground">미정</span>
+            ) : (
+              <Money amount={line.lineTotal} />
+            )}
+            {/* 05-2: 그 품목이 합계를 얼마나 바꿨는지. 그대로인 품목은 적지 않는다 */}
+            {line.change != null && line.change !== 0 && (
+              <span
+                className={cn('block text-caption', changeTone(line.change))}
+              >
+                {line.change > 0 ? '+' : '−'}
+                {formatMoney(Math.abs(line.change))}
+              </span>
+            )}
+          </dd>
+        </div>
+      ))}
+      <SupplyRow
+        total={summary.total}
+        className="border-t border-border pt-2"
+      />
+      <VatRow vat={summary.vat} />
+    </>
+  );
+}

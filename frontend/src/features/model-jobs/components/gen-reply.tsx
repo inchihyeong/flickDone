@@ -1,0 +1,115 @@
+'use client';
+
+import { useId, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
+import { Sentences } from '@/components/ui/sentences';
+import type { ModelInterpretation } from '../api/contract';
+
+/** 하지 않는 요청의 이유 코드별 제목 (계약 3장 UNSUPPORTED, 안전 검사 거절은 S15P31D110-227에서 이름 확정) */
+const UNSUPPORTED_TITLE: Record<string, string> = {
+  // 색은 재질(그레이 · 화이트 · 투명)이나 후가공 도색(단색)으로 정한다 (S15P31D110-299)
+  COLOR_IS_MATERIAL: '색은 도색으로 정해요',
+  ORDER_OPTION: '조건은 제작 조건에서 골라요',
+  CONTENT_REJECTED: '만들 수 없는 요청이에요',
+  // 지금 모양을 고치는 중에 새로 만들기를 적었다. 서버 안내는 "새로 만들려면 지금 모양을 뺀 뒤 다시 적어 주세요." (S15P31D110-369)
+  NEW_MODEL_NEEDS_RESET: '지금 모양을 고치는 중이에요',
+};
+
+/** AI 글은 상자 없이 글만 둔다 (S15P31D110-370) */
+const frameClassName = 'grid gap-3';
+
+/**
+ * 해석 결과가 만들기가 아닐 때의 AI 대화 카드 (BE 화면 흐름 문서 ② 분기, 와이어프레임에는 되물음 · 안전 거절이 없음).
+ * - 되물음(NEEDS_CLARIFICATION): 질문 1~3개. 아래 입력창에 쓴 답을 처음 글에 덧붙여 다시 해석한다
+ * - 하지 않는 요청(UNSUPPORTED): 이유별 제목과 안내. 색 · 조건 요청이면 제작 조건으로 보낸다.
+ *   고치는 중에 새로 만들기를 적었으면 '새로운 모델 만들기'(빼기 확인 창)를 둔다(S15P31D110-369).
+ *   안전 검사 거절도 여기로 와서 버튼 없이 안내만 둔다
+ * 글을 고치려면 아래 입력창에 쓴다('글 고치기' 없음)
+ * 카드 틀은 02 공통 부품이 오면 그것으로 바꾼다 (S15P31D110-236)
+ */
+export function GenReply({
+  interpretation,
+  onOpenConditions,
+  onStartOver,
+}: Readonly<{
+  interpretation: ModelInterpretation;
+  /**
+   * 색 · 조건 요청일 때 제작 조건 탭으로 보낸다 (02 탭이 붙으면 S15P31D110-236에서 잇는다).
+   * 색은 그 탭의 재질 · 후가공(도색)에서 정한다
+   */
+  onOpenConditions?: () => void;
+  /**
+   * 고치는 중에 새로 만들기를 적었을 때(`NEW_MODEL_NEEDS_RESET`) 지금 모양을 빼고 새로 쓰게 한다.
+   * 화면이 빼기 확인 창을 연다. 없으면 안내만 둔다
+   */
+  onStartOver?: () => void;
+}>) {
+  if (interpretation.kind === 'NEEDS_CLARIFICATION') {
+    return <ClarifyCard questions={interpretation.questionsKo} />;
+  }
+  const warning = interpretation.warnings[0];
+  const code = warning?.code ?? '';
+  const toConditions =
+    onOpenConditions &&
+    (code === 'COLOR_IS_MATERIAL' || code === 'ORDER_OPTION');
+  const startOver = onStartOver && code === 'NEW_MODEL_NEEDS_RESET';
+  // 이유 안내는 서버 고정 문구를 그대로 쓴다 (색 · 조건 · 안전 거절, S15P31D110-299)
+  const body = warning?.message;
+  return (
+    <ReplyFrame title={UNSUPPORTED_TITLE[code] ?? '만들 모양을 적어주세요'}>
+      {body && (
+        <p className="text-label text-muted-foreground">
+          <Sentences text={body} />
+        </p>
+      )}
+      {toConditions && (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => onOpenConditions?.()}>
+            {code === 'COLOR_IS_MATERIAL'
+              ? '제작 조건에서 도색 보기'
+              : '제작 조건 보기'}
+          </Button>
+        </div>
+      )}
+      {startOver && (
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => onStartOver()}>새로운 모델 만들기</Button>
+        </div>
+      )}
+    </ReplyFrame>
+  );
+}
+
+function ReplyFrame({
+  title,
+  children,
+}: Readonly<{ title: string; children: ReactNode }>) {
+  const titleId = useId();
+  return (
+    <section aria-labelledby={titleId} className={frameClassName}>
+      <h3 id={titleId} className="text-label font-semibold text-foreground">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * 되물음: 질문 목록만 둔다. 답은 아래 입력창에 쓰면 처음 글에 덧붙여 다시 읽는다(카드 안에 입력창을 또 두지 않음, S15P31D110-370)
+ */
+function ClarifyCard({ questions }: Readonly<{ questions: string[] }>) {
+  // 같은 질문이 두 번 와도 한 번만 보인다 (목록 key가 겹치지 않게)
+  const unique = [...new Set(questions)];
+  return (
+    <ReplyFrame title="조금 더 알려주세요">
+      <ul className="grid list-disc gap-1 pl-5 text-label">
+        {unique.map((question) => (
+          <li key={question}>
+            <Sentences text={question} />
+          </li>
+        ))}
+      </ul>
+    </ReplyFrame>
+  );
+}

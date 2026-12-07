@@ -1,0 +1,84 @@
+import { Button } from '@/components/ui/button';
+import type { ModelJob } from '../api/model-jobs-api';
+import {
+  elapsedSeconds,
+  formatElapsed,
+  isTakingLong,
+  jobSteps,
+  stepProgress,
+  typicalDuration,
+} from '../utils/job-progress';
+import { JobCard, JobCardActions } from './job-card';
+
+/**
+ * 만드는 중 (와이어프레임 GenProgress). 먼저 그린 그림(concept.png)은 주소가 올 때만 보인다
+ * (미리보기 주소 API는 S15P31D110-175, 만드는 도중에 올릴지는 BE · AI 요청).
+ * '다 만든 화면 보기'는 와이어프레임 넘김용이라 두지 않는다(다 만들면 화면이 저절로 바뀜).
+ * 예상 시간을 넘기면 "예상 시간 2~3분" 대신 "조금 더 걸리고 있어요"를 보인다
+ */
+export function GenProgress({
+  job,
+  now,
+  conceptImageUrl,
+  onCancel,
+  cancelError,
+}: Readonly<{
+  job: ModelJob;
+  /** 지금 시각(ms). 부모가 1초마다 바꿔 경과 시간을 다시 그린다 */
+  now: number;
+  conceptImageUrl?: string | null;
+  /** '그만 만들기'를 눌렀다. 부모가 확인 창을 연다 (docs/ui-rules.md 2.12) */
+  onCancel: () => void;
+  cancelError: string | null;
+}>) {
+  const steps = jobSteps(job);
+  const progress = Math.round(stepProgress(steps) * 100);
+  const elapsed = elapsedSeconds(job, now);
+  return (
+    <JobCard
+      title="모양을 만들고 있어요"
+      media={
+        conceptImageUrl ? (
+          <figure className="mx-auto grid w-full max-w-40 gap-2 text-center sm:max-w-none">
+            {/* 서명 URL이라 next/image 최적화를 거치지 않는다 */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={conceptImageUrl}
+              alt="AI가 먼저 그린 그림"
+              className="aspect-square w-full rounded-card bg-canvas object-contain"
+            />
+            <figcaption className="text-caption text-muted-foreground">
+              먼저 그린 그림
+            </figcaption>
+          </figure>
+        ) : undefined
+      }
+    >
+      <div className="grid gap-1.5">
+        <div
+          aria-hidden="true"
+          className="h-1.5 overflow-hidden rounded-full bg-secondary"
+        >
+          <div
+            className="h-full rounded-full bg-primary transition-[width]"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        <p className="flex justify-between gap-3 text-caption text-muted-foreground tabular-nums">
+          <span>{formatElapsed(elapsed)} 지남</span>
+          <span>
+            {isTakingLong(job.kind, elapsed)
+              ? '조금 더 걸리고 있어요'
+              : `예상 시간 ${typicalDuration(job.kind)}`}
+          </span>
+        </p>
+      </div>
+      <JobCardActions error={cancelError} align="end">
+        {/* 되돌릴 수 없는 일이라 화면에서는 테두리 버튼, 빨강은 확인 창의 마지막 버튼에만 */}
+        <Button size="sm" onClick={onCancel}>
+          그만 만들기
+        </Button>
+      </JobCardActions>
+    </JobCard>
+  );
+}

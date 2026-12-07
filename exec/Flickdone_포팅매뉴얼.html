@@ -1,0 +1,1814 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>Flickdone 포팅 매뉴얼</title><style>
+body{margin:0;background:#eef2f7;color:#17314d;font:16px/1.8 "Malgun Gothic",sans-serif}
+main{max-width:1100px;margin:30px auto;background:white;padding:38px 50px}
+h1,h2,h3{line-height:1.5;color:#17314d}h1{font-size:30px}h2{margin-top:34px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:18px 0}
+td,th{border-bottom:1px solid #d6dfeb;vertical-align:top;padding:10px;text-align:left}
+th{background:#edf2fa}code{overflow-wrap:anywhere}pre{padding:16px;background:#edf2fa;overflow-x:auto;line-height:1.6}
+img,svg{display:block;max-width:100%;height:auto;margin:20px auto}a{color:#3158a5}
+section{padding-bottom:36px;border-bottom:2px solid #d4deeb;margin-bottom:40px}
+.notice{padding:14px;background:#fff4df;border-left:4px solid #cb9633}
+@media print{main{margin:0;padding:0}section{break-before:page}pre{white-space:pre-wrap}}
+</style><main><p class="notice">복사해서 실행할 명령어는 개별 Markdown 원문을 기준으로 합니다. 이 파일은 오프라인 열람용입니다.</p><section id="doc-0"><h1>Flickdone 포팅 매뉴얼</h1>
+<p><strong>SSAFY 15기 자율 프로젝트 · S15P31D110 · 기업연계 오리누</strong></p>
+<p>STL·OBJ 모델 업로드 또는 자연어 3D 생성 → 형상 측정 → DFM·가격·RAG → 견적·주문·운영자 검토 서비스의 인수인계 자료다.</p>
+<table>
+<thead>
+<tr>
+<th>기준</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>작성일</td>
+<td>2026-11-17 작성, 2026-11-24·12-02 최종 코드에 맞춰 갱신, Asia/Seoul</td>
+</tr>
+<tr>
+<td>소스</td>
+<td><code>develop</code>, <code>1f5a7e29056f7b12d7dca01c54d49b3f8d3ef61a</code></td>
+</tr>
+<tr>
+<td>저장소</td>
+<td>https://lab.ssafy.com/s15-final/S15P31D110</td>
+</tr>
+<tr>
+<td>통합 분석기</td>
+<td><code>0.2.8</code> (!440·!441·!442·휘어진 핀·복잡한 모델·!459 반영)</td>
+</tr>
+<tr>
+<td>서비스 주소</td>
+<td>Dev <code>https://dev.flickdone.co.kr</code>, QA <code>https://qa.flickdone.co.kr</code> — 설정 파일 기준, 이번 작성 중 실접속 검증 없음</td>
+</tr>
+<tr>
+<td>문서 검증</td>
+<td>코드·설정 대조, 문서 링크 확인, 새 PG17 DB에 복원 시험 수행</td>
+</tr>
+<tr>
+<td>검증 제외</td>
+<td>실제 서버 설치·배포·GPU 모델 다운로드·클라우드 계정/키 발급·전체 서비스 시연</td>
+</tr>
+</tbody>
+</table>
+<h2>파일 안내</h2>
+<table>
+<thead>
+<tr>
+<th>파일</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#doc-1">01_포팅_매뉴얼.md</a></td>
+<td>버전·설치·로컬 실행·웹/CPU/GPU 배포·연결 확인·장애 대응</td>
+</tr>
+<tr>
+<td><a href="#doc-2">02_외부_서비스_정보.md</a></td>
+<td>KakaoCloud·Object Storage·Pub/Sub·Qwen·SMTP·GPU 모델·로그 서비스 준비</td>
+</tr>
+<tr>
+<td><a href="03_DB_덤프.sql">03_DB_덤프.sql</a></td>
+<td>최신 35개 마이그레이션 + 공개 더미 정책을 적용한 새 PG17 DB 복원본</td>
+</tr>
+<tr>
+<td><a href="#doc-3">03_DB_복원_안내.md</a></td>
+<td>복원 대상·명령·검증·실제 Dev 백업과의 차이</td>
+</tr>
+<tr>
+<td><a href="#doc-4">04_시연_시나리오.md</a></td>
+<td>화면별 진입 경로·클릭 위치·예상 결과·예외·선택 시연</td>
+</tr>
+<tr>
+<td><a href="#doc-5">05_환경변수_목록.md</a></td>
+<td>저장소 환경변수 전체 목록과 파일별 책임</td>
+</tr>
+<tr>
+<td><a href="Flickdone_포팅매뉴얼.pdf">Flickdone_포팅매뉴얼.pdf</a></td>
+<td>전체 문서를 한 번에 읽는 통합본</td>
+</tr>
+<tr>
+<td><a href="Flickdone_포팅매뉴얼.html">Flickdone_포팅매뉴얼.html</a></td>
+<td>그림이 문서 안에 포함된 브라우저 오프라인 열람본</td>
+</tr>
+</tbody>
+</table>
+<h2>처음 읽는 순서</h2>
+<p>PDF·HTML은 열람용 통합본이다. 긴 명령어는 지면에 맞춰 줄바꿈되므로, 복사해서 실행할 때는 개별 Markdown 파일의 코드 블록을 사용한다.</p>
+<ol>
+<li>로컬 실행은 01의 3장을 따른다. <strong>DB·메일만 띄우는 Compose로 전체 서비스가 준비되지는 않는다.</strong></li>
+<li>파일 업로드/분석에는 저장소와 워커가 추가로 필요하다. 자연어 3D에는 Qwen·GPU·CPU 후처리도 필요하다.</li>
+<li>새 DB는 <strong>마이그레이션 경로 또는 제출 SQL 복원 경로 중 하나</strong>로 준비한다.</li>
+<li>04의 정상·검토 경로를 모두 확인하고, 실제 배포 환경에서 시연 순서를 점검한다.</li>
+</ol>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#59708c"/></marker></defs>
+<rect width="1200" height="820" fill="#f5f7fb"/>
+<style>text{font-family:"Malgun Gothic","Noto Sans CJK KR",sans-serif;fill:#172d46}.box{fill:white;stroke:#cad5e3;stroke-width:2}.arrow{fill:none;stroke:#59708c;stroke-width:2.5;marker-end:url(#a)}.tiny{font-size:16px;fill:#53657d}</style>
+<text x="45" y="55" font-size="30" font-weight="700">Flickdone | 포팅 대상 시스템 구성</text>
+<text x="45" y="88" class="tiny">설정 기반 안내 · develop 1f5a7e29 · 실제 서버 배포 확인과 구분</text>
+<rect x="40" y="125" width="235" height="105" rx="16" class="box" style="fill:white"/>
+<text x="60" y="159" font-size="20" font-weight="700">고객 · 운영자 브라우저</text>
+<text x="60" y="190" font-size="17">HTTPS / 서명 URL</text>
+<rect x="350" y="125" width="235" height="105" rx="16" class="box" style="fill:white"/>
+<text x="370" y="159" font-size="20" font-weight="700">Nginx → Next.js</text>
+<text x="370" y="190" font-size="17">FE 화면 / 3D 뷰어</text>
+<rect x="660" y="125" width="270" height="105" rx="16" class="box" style="fill:#e7efff"/>
+<text x="680" y="159" font-size="20" font-weight="700">NestJS API</text>
+<text x="680" y="190" font-size="17">DFM · 가격 · RAG · 주문</text>
+<path d="M275 177 H350" class="arrow"/>
+<path d="M585 177 H660" class="arrow"/>
+<rect x="40" y="310" width="280" height="135" rx="16" class="box" style="fill:white"/>
+<text x="60" y="344" font-size="20" font-weight="700">Object Storage</text>
+<text x="60" y="375" font-size="17">STL · OBJ · 출력 · 미리보기</text>
+<text x="60" y="401" font-size="17">환경별 비공개 버킷</text>
+<rect x="390" y="310" width="280" height="135" rx="16" class="box" style="fill:white"/>
+<text x="410" y="344" font-size="20" font-weight="700">PostgreSQL + pgvector</text>
+<text x="410" y="375" font-size="17">업무 데이터 · 분석 · 정책</text>
+<text x="410" y="401" font-size="17">유사 이력 벡터</text>
+<rect x="740" y="310" width="330" height="135" rx="16" class="box" style="fill:white"/>
+<text x="760" y="344" font-size="20" font-weight="700">Pub/Sub v2</text>
+<text x="760" y="375" font-size="17">형상 분석 / 3D CPU 후처리</text>
+<text x="760" y="401" font-size="17">환경·작업별 토픽/구독 분리</text>
+<path d="M795 230 V270 H530 V310" class="arrow"/>
+<path d="M795 230 V270 H905 V310" class="arrow"/>
+<path d="M467 230 V270 H180 V310" class="arrow"/>
+<rect x="40" y="535" width="300" height="145" rx="16" class="box" style="fill:#eeeafa"/>
+<text x="60" y="569" font-size="20" font-weight="700">GPU Pull 워커</text>
+<text x="60" y="600" font-size="17">BE HTTPS API로 작업 수신</text>
+<text x="60" y="626" font-size="17">이미지 → 3D 생성/편집</text>
+<text x="60" y="652" font-size="17">별도 모델·CUDA 환경</text>
+<rect x="410" y="535" width="300" height="145" rx="16" class="box" style="fill:#e7efff"/>
+<text x="430" y="569" font-size="20" font-weight="700">형상 분석 CPU</text>
+<text x="430" y="600" font-size="17">Python 3.12 · 0.2.8</text>
+<text x="430" y="626" font-size="17">측정 결과를 DB에 저장</text>
+<text x="430" y="652" font-size="17">기본 형상·제작 검사 구분</text>
+<rect x="780" y="535" width="300" height="145" rx="16" class="box" style="fill:white"/>
+<text x="800" y="569" font-size="20" font-weight="700">3D 후처리 CPU</text>
+<text x="800" y="600" font-size="17">GPU 결과를 출력용으로 정리</text>
+<text x="800" y="626" font-size="17">분석기와 별도 컨테이너</text>
+<path d="M905 445 V490 H560 V535" class="arrow"/>
+<path d="M905 445 V490 H930 V535" class="arrow"/>
+<path d="M530 535 V445" class="arrow"/>
+<path d="M190 535 V480 H1140 V177 H930" class="arrow"/>
+<text x="755" y="471" class="tiny">GPU → BE HTTPS Pull</text>
+<text x="45" y="740" class="tiny">Qwen · SMTP · Grafana/Loki는 역할별 외부 연동. GPU에는 DB·클라우드·Qwen 키를 전달하지 않음.</text>
+<text x="45" y="774" class="tiny">Dev / QA 데이터·버킷·큐·권한 분리 | DB·CPU/GPU 워커 직접 공개 포트 불필요</text></svg>
+<h2>중요한 범위</h2>
+<ul>
+<li>실제 <code>.env</code>, 비밀번호·토큰·개인키·계좌·고객 파일·개발 DB 데이터는 넣지 않았다.</li>
+<li><code>&lt;...&gt;</code>는 담당자가 보안 채널로 전달받아 바꿀 자리다. 그대로 실행할 값이 아니다.</li>
+<li>SQL은 <strong>운영 데이터 덤프가 아니다.</strong> 새 로컬 인스턴스에 최신 스키마와 더미 정책을 재현하는 제출용 복원본이다.</li>
+<li>모델 가중치·GPU 네이티브 확장·Object Storage 원본 객체는 Git/SQL에 포함되지 않는다.</li>
+<li>버전이 바뀐 기존 분석은 재사용되지 않는다. 작품 기부 금액은 작품마다 운영 화면에서 다시 저장해야 재분석된다.</li>
+<li>!440 밀폐 공동의 자동 견적 수락·갇힌 레진 비용은 팀 확인사항이다. 병합·시험 통과를 제작 안전성 승인으로 해석하지 않는다.</li>
+</ul>
+<p>이 자료는 공통 프로젝트 <code>Projectree_포팅매뉴얼.pdf</code>의 환경·배포·장애 구조와, 특화 프로젝트 <code>exec</code>의 4종 분리 구성을 참고했다. 다른 프로젝트의 실행 명령·계정·서비스를 그대로 가져오지 않았다.</p></section>
+<section id="doc-1"><h1>01. Flickdone 포팅 매뉴얼</h1>
+<h2>0. 기준과 실행 경로</h2>
+<ul>
+<li>기준: <code>develop</code> / <code>1f5a7e29056f7b12d7dca01c54d49b3f8d3ef61a</code>, 2026-11-27. 11/17 작성본에 그 뒤 바뀐 DB 마이그레이션 3개(<code>0032</code> 회원 배송지 · <code>0033</code> 마스터 모드 · <code>0034</code> DFM 검증 스위치)·입금 계좌 기본값·FE 보안 헤더(CSP)의 저장소 출처와 서버 전달·HTTPS HSTS·말로 만든 결과의 화면용 미리보기·시연 화면을 반영했다(12/2 갱신).</li>
+<li>이 문서의 기본 폴더는 저장소 루트 <code>S15P31D110/</code>다. 별도로 <code>cd</code>를 적은 경우만 실행 위치가 달라진다.</li>
+<li><strong>로컬 개발</strong>: PC의 FE·BE + Docker DB/메일. <strong>서버 배포</strong>: Nginx·FE·BE와 CPU/GPU 워커, 관리형 DB·저장소·큐.</li>
+<li>명령은 설치·포팅을 위한 절차다. 문서 작성 중 전체를 실제 서버에 실행했다는 뜻이 아니다.</li>
+</ul>
+<h2>1. 시스템 구성</h2>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#59708c"/></marker></defs>
+<rect width="1200" height="820" fill="#f5f7fb"/>
+<style>text{font-family:"Malgun Gothic","Noto Sans CJK KR",sans-serif;fill:#172d46}.box{fill:white;stroke:#cad5e3;stroke-width:2}.arrow{fill:none;stroke:#59708c;stroke-width:2.5;marker-end:url(#a)}.tiny{font-size:16px;fill:#53657d}</style>
+<text x="45" y="55" font-size="30" font-weight="700">Flickdone | 포팅 대상 시스템 구성</text>
+<text x="45" y="88" class="tiny">설정 기반 안내 · develop 1f5a7e29 · 실제 서버 배포 확인과 구분</text>
+<rect x="40" y="125" width="235" height="105" rx="16" class="box" style="fill:white"/>
+<text x="60" y="159" font-size="20" font-weight="700">고객 · 운영자 브라우저</text>
+<text x="60" y="190" font-size="17">HTTPS / 서명 URL</text>
+<rect x="350" y="125" width="235" height="105" rx="16" class="box" style="fill:white"/>
+<text x="370" y="159" font-size="20" font-weight="700">Nginx → Next.js</text>
+<text x="370" y="190" font-size="17">FE 화면 / 3D 뷰어</text>
+<rect x="660" y="125" width="270" height="105" rx="16" class="box" style="fill:#e7efff"/>
+<text x="680" y="159" font-size="20" font-weight="700">NestJS API</text>
+<text x="680" y="190" font-size="17">DFM · 가격 · RAG · 주문</text>
+<path d="M275 177 H350" class="arrow"/>
+<path d="M585 177 H660" class="arrow"/>
+<rect x="40" y="310" width="280" height="135" rx="16" class="box" style="fill:white"/>
+<text x="60" y="344" font-size="20" font-weight="700">Object Storage</text>
+<text x="60" y="375" font-size="17">STL · OBJ · 출력 · 미리보기</text>
+<text x="60" y="401" font-size="17">환경별 비공개 버킷</text>
+<rect x="390" y="310" width="280" height="135" rx="16" class="box" style="fill:white"/>
+<text x="410" y="344" font-size="20" font-weight="700">PostgreSQL + pgvector</text>
+<text x="410" y="375" font-size="17">업무 데이터 · 분석 · 정책</text>
+<text x="410" y="401" font-size="17">유사 이력 벡터</text>
+<rect x="740" y="310" width="330" height="135" rx="16" class="box" style="fill:white"/>
+<text x="760" y="344" font-size="20" font-weight="700">Pub/Sub v2</text>
+<text x="760" y="375" font-size="17">형상 분석 / 3D CPU 후처리</text>
+<text x="760" y="401" font-size="17">환경·작업별 토픽/구독 분리</text>
+<path d="M795 230 V270 H530 V310" class="arrow"/>
+<path d="M795 230 V270 H905 V310" class="arrow"/>
+<path d="M467 230 V270 H180 V310" class="arrow"/>
+<rect x="40" y="535" width="300" height="145" rx="16" class="box" style="fill:#eeeafa"/>
+<text x="60" y="569" font-size="20" font-weight="700">GPU Pull 워커</text>
+<text x="60" y="600" font-size="17">BE HTTPS API로 작업 수신</text>
+<text x="60" y="626" font-size="17">이미지 → 3D 생성/편집</text>
+<text x="60" y="652" font-size="17">별도 모델·CUDA 환경</text>
+<rect x="410" y="535" width="300" height="145" rx="16" class="box" style="fill:#e7efff"/>
+<text x="430" y="569" font-size="20" font-weight="700">형상 분석 CPU</text>
+<text x="430" y="600" font-size="17">Python 3.12 · 0.2.8</text>
+<text x="430" y="626" font-size="17">측정 결과를 DB에 저장</text>
+<text x="430" y="652" font-size="17">기본 형상·제작 검사 구분</text>
+<rect x="780" y="535" width="300" height="145" rx="16" class="box" style="fill:white"/>
+<text x="800" y="569" font-size="20" font-weight="700">3D 후처리 CPU</text>
+<text x="800" y="600" font-size="17">GPU 결과를 출력용으로 정리</text>
+<text x="800" y="626" font-size="17">분석기와 별도 컨테이너</text>
+<path d="M905 445 V490 H560 V535" class="arrow"/>
+<path d="M905 445 V490 H930 V535" class="arrow"/>
+<path d="M530 535 V445" class="arrow"/>
+<path d="M190 535 V480 H1140 V177 H930" class="arrow"/>
+<text x="755" y="471" class="tiny">GPU → BE HTTPS Pull</text>
+<text x="45" y="740" class="tiny">Qwen · SMTP · Grafana/Loki는 역할별 외부 연동. GPU에는 DB·클라우드·Qwen 키를 전달하지 않음.</text>
+<text x="45" y="774" class="tiny">Dev / QA 데이터·버킷·큐·권한 분리 | DB·CPU/GPU 워커 직접 공개 포트 불필요</text></svg>
+<table>
+<thead>
+<tr>
+<th>구성</th>
+<th>실행 위치·역할</th>
+<th>접근</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Next.js FE</td>
+<td>고객/운영자 화면·3D 뷰어</td>
+<td>Nginx를 통해 접근</td>
+</tr>
+<tr>
+<td>NestJS BE</td>
+<td>인증·파일·견적·DFM·가격·RAG·주문·관리 API</td>
+<td><code>/api/v1</code>, 컨테이너 내부 3000</td>
+</tr>
+<tr>
+<td>PostgreSQL + pgvector</td>
+<td>업무 데이터·분석 결과·유사 이력 벡터</td>
+<td>BE·CPU 워커에서 사설 연결</td>
+</tr>
+<tr>
+<td>Object Storage</td>
+<td>원본·출력 파일·미리보기</td>
+<td>서버 SDK, 브라우저는 서명 URL</td>
+</tr>
+<tr>
+<td>Pub/Sub</td>
+<td>분석과 자연어 3D CPU 작업</td>
+<td>서로 다른 토픽·Pull 구독</td>
+</tr>
+<tr>
+<td>분석 워커</td>
+<td>Python 기하 측정, 결과 저장</td>
+<td>외부 서비스 포트 불필요</td>
+</tr>
+<tr>
+<td>자연어 3D CPU 워커</td>
+<td>GPU GLB를 출력용으로 정리</td>
+<td>분석 워커와 별도 컨테이너</td>
+</tr>
+<tr>
+<td>GPU Pull 워커</td>
+<td>그림 생성/편집·3D 생성·텍스처</td>
+<td>BE HTTPS API를 먼저 호출</td>
+</tr>
+<tr>
+<td>Qwen 호환 API</td>
+<td>자연어 3D 계획·DFM 설명·통계 등</td>
+<td>BE에서 호출</td>
+</tr>
+<tr>
+<td>SMTP / 로그</td>
+<td>초대·알림, Grafana/Loki 관측</td>
+<td>환경별 별도 설정</td>
+</tr>
+</tbody>
+</table>
+<p>고객 제작 조건은 현재 화면에서 직접 선택한다. 과거 주문 글 해석 API가 남아 있어도, 모든 제작 조건을 Qwen이 정하는 것으로 설명하지 않는다. 사양서는 현재 글자 PDF·Poppler/규칙 파싱 경로를 기준으로 한다.</p>
+<h2>2. 제품·버전·자원</h2>
+<h3>2.1 실행·개발 도구</h3>
+<table>
+<thead>
+<tr>
+<th>대상</th>
+<th>기준 버전·설정</th>
+<th>근거</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Node.js</td>
+<td>24 계열, <code>node:24-bookworm-slim</code></td>
+<td>FE/BE Dockerfile</td>
+</tr>
+<tr>
+<td>pnpm</td>
+<td><strong>11.15.1</strong></td>
+<td>루트 <code>packageManager</code>, Dockerfile</td>
+</tr>
+<tr>
+<td>FE</td>
+<td>Next.js <strong>16.4.2</strong>, React <strong>19.3.0</strong>, TypeScript lockfile <strong>5.9.3</strong></td>
+<td>frontend/package.json·pnpm-lock.yaml</td>
+</tr>
+<tr>
+<td>BE</td>
+<td>NestJS lockfile <strong>11.2.7</strong>, TypeScript lockfile <strong>5.9.3</strong></td>
+<td>backend/package.json·pnpm-lock.yaml</td>
+</tr>
+<tr>
+<td>Python CPU</td>
+<td><strong>3.12</strong>, 이미지 <code>python:3.12-slim-bookworm</code></td>
+<td>backend/worker/Dockerfile</td>
+</tr>
+<tr>
+<td>CPU 기하</td>
+<td>numpy <strong>2.3.4</strong>, trimesh <strong>5.2.0</strong>, Open3D <strong>0.19.0</strong>, scipy <strong>1.16.3</strong>, networkx <strong>3.5</strong></td>
+<td>AI/mesh_measurement/requirements*.txt</td>
+</tr>
+<tr>
+<td>CPU 후처리</td>
+<td>scikit-image <strong>0.26.0</strong>, manifold3d <strong>3.5.4</strong></td>
+<td>AI/nl3d_cpu/requirements.txt</td>
+</tr>
+<tr>
+<td>DB 연결</td>
+<td>psycopg <strong>3.2.12</strong>, boto3 <strong>1.40.61</strong>, httpx <strong>0.28.1</strong></td>
+<td>backend/worker/requirements.txt</td>
+</tr>
+<tr>
+<td>로컬 DB</td>
+<td>PostgreSQL <strong>17</strong>, pgvector <strong>0.8.7</strong></td>
+<td>infra/docker-compose.yml</td>
+</tr>
+<tr>
+<td>Dev DB 주의</td>
+<td>백업 도구는 PostgreSQL <strong>15</strong>·pgvector <strong>0.8.4</strong>를 대상으로 작성됨</td>
+<td>infra/DB_BACKUP.md; 실제 접속 버전은 담당 확인</td>
+</tr>
+<tr>
+<td>웹 서버</td>
+<td>Nginx <strong>1.30.6-alpine</strong></td>
+<td>infra/compose.base.yml</td>
+</tr>
+<tr>
+<td>로컬 SMTP</td>
+<td>Mailpit <strong>v1.31.4</strong></td>
+<td>infra/docker-compose.yml</td>
+</tr>
+<tr>
+<td>IDE</td>
+<td>확인 PC VS Code <strong>1.146.0</strong>; IDE는 필수 런타임 아님</td>
+<td>설치 파일 ProductVersion 확인</td>
+</tr>
+<tr>
+<td>GPU</td>
+<td>Python <strong>3.12.6</strong>, CUDA <strong>12.4</strong>, torch <strong>2.6.0+cu124</strong>, Blender <strong>4.3</strong>, L40S</td>
+<td>GPU README·requirements-gpu.txt</td>
+</tr>
+</tbody>
+</table>
+<p>패키지는 <code>pnpm-lock.yaml</code>과 requirements를 따른다. Node·Docker 이미지의 태그와 실제 빌드된 패치 버전은 다를 수 있어, 인수 환경에서 <code>node --version</code>, <code>docker version</code>, <code>docker compose version</code>, <code>python --version</code>을 별도 확인한다. GPU 환경은 CPU venv와 합치지 않는다.</p>
+<h3>2.2 VM·네트워크</h3>
+<p>기업 초기 요구 사양 PDF 기준이며, 현재 실배치 값으로 검증한 표는 아니다.</p>
+<table>
+<thead>
+<tr>
+<th>환경별 자원</th>
+<th>초기 요구 사양</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web/API VM</td>
+<td>m2a.large, 2 vCPU / 8GB, SSD 50GB</td>
+</tr>
+<tr>
+<td>CPU 분석 VM</td>
+<td>m2a.xlarge, 4 vCPU / 16GB, SSD 100GB</td>
+</tr>
+<tr>
+<td>관리형 DB</td>
+<td>m2a.large, 2 vCPU / 8GB, 데이터 100GB + 로그 100GB</td>
+</tr>
+<tr>
+<td>환경 분리</td>
+<td>Dev·QA DB/버킷/토픽/구독/권한 분리, VPC 내 서브넷·보안그룹 분리</td>
+</tr>
+<tr>
+<td>공용 자원</td>
+<td>NAT VM·VPC·Internet Gateway; GPU는 별도 SSAFY 자원</td>
+</tr>
+</tbody>
+</table>
+<p>초기 PDF에는 분석 토픽 1개가 있지만 현재는 <strong>형상 분석 + 자연어 3D CPU</strong>를 분리하므로 환경당 토픽·구독 2쌍이 필요하다. CPU Compose는 분석 컨테이너 5GiB·후처리 8GiB를 설정한다(후처리 자식 프로세스 RSS 상한 7GiB). 분석 컨테이너 안에서 <code>--workers 2</code>로 돌며 두 개별 컨테이너가 아니다. 개별 작업의 RSS 감시·동시 실행 용량 관리와 VM 전체 메모리 한도는 구분한다.</p>
+<h3>2.3 포트</h3>
+<table>
+<thead>
+<tr>
+<th>용도</th>
+<th>로컬 기본</th>
+<th>서버 공개 여부</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FE 개발</td>
+<td>3001</td>
+<td>직접 공개하지 않음</td>
+</tr>
+<tr>
+<td>BE 개발</td>
+<td>3000</td>
+<td>Nginx 내부 연결</td>
+</tr>
+<tr>
+<td>PostgreSQL</td>
+<td>PC 5433 → 컨테이너 5432</td>
+<td>사설망 제한</td>
+</tr>
+<tr>
+<td>Mailpit</td>
+<td>SMTP 1025 / 웹 8025</td>
+<td>로컬 loopback</td>
+</tr>
+<tr>
+<td>로컬 웹 Compose</td>
+<td>127.0.0.1:8080</td>
+<td>로컬만</td>
+</tr>
+<tr>
+<td>Nginx 서버</td>
+<td>80 / 443</td>
+<td>HTTPS, 80은 인증·리다이렉트</td>
+</tr>
+<tr>
+<td>CPU/GPU 워커</td>
+<td>수신 HTTP 서버 없음</td>
+<td>외부 포트 개방 불필요</td>
+</tr>
+</tbody>
+</table>
+<h2>3. 소스 준비와 로컬 실행</h2>
+<h3>3.1 체크아웃</h3>
+<pre><code class="language-bash">git clone https://lab.ssafy.com/s15-final/S15P31D110.git
+cd S15P31D110
+git fetch origin
+git switch develop
+# 제출 시점과 정확히 같은 소스가 필요하면 별도 복제본에서 다음 고정 커밋 사용
+git checkout 1f5a7e29056f7b12d7dca01c54d49b3f8d3ef61a
+</code></pre>
+<p>기존 작업 폴더의 미커밋을 버리거나 강제 checkout하지 않는다. 고정 커밋으로 이동하면 detached HEAD이며 실행·검증용이다.</p>
+<h3>3.2 환경파일</h3>
+<p>새 복제본에서만 <code>.env.example</code>을 <code>.env</code>로 복사한다. 기존 <code>.env</code>는 덮어쓰지 않는다.</p>
+<pre><code class="language-powershell">Copy-Item .env.example .env
+</code></pre>
+<p>필수 입력: <code>POSTGRES_DB</code>, <code>POSTGRES_USER</code>, <code>POSTGRES_PASSWORD</code>, 같은 값을 반영한 <code>DATABASE_URL</code>, 32자 이상 <code>JWT_SECRET</code>.
+형식은 <code>postgresql://&lt;DB_USER&gt;:&lt;URL인코딩한 비밀번호&gt;@127.0.0.1:5433/&lt;DB_NAME&gt;</code>다.
+<code>POSTGRES_PORT</code>를 바꾸면 URL 포트도 바꾼다. 비밀번호 특수문자를 URL 인코딩한다.
+<code>.env</code>만 바꿔서는 기존 DB 볼륨 안의 계정·암호가 바뀌지 않는다.</p>
+<p><code>SMTP_URL=smtp://127.0.0.1:1025</code>, <code>APP_ORIGIN=http://localhost:3001</code>은 로컬 예시다.
+저장소·모델·Pub/Sub는 <a href="#doc-5">환경변수 목록</a>과 <a href="#doc-2">외부 서비스</a>를 보고 준비한다.</p>
+<h3>3.3 의존성·DB·메일</h3>
+<pre><code class="language-powershell">pnpm install --frozen-lockfile
+docker compose --env-file .env -f infra/docker-compose.yml config --quiet
+docker compose --env-file .env -f infra/docker-compose.yml up -d --wait --wait-timeout 120
+docker compose --env-file .env -f infra/docker-compose.yml ps
+pnpm --filter backend db:migrate
+</code></pre>
+<p>공통 DB의 <code>vector</code>·<code>pgcrypto</code>는 첫 초기화 SQL에서 만든다. 이미 초기화된 DB라면 확장 존재 여부를 확인한다. <code>db:migrate</code>는 <code>.env</code>를 직접 읽는다. 새 DB를 제출 SQL로 복원했다면 마지막 마이그레이션은 이미 적용된 것으로 기록되어 있다. 두 경로 차이는 <a href="#doc-3">DB 안내</a>를 따른다.</p>
+<h3>3.4 첫 정책·관리자</h3>
+<p>마이그레이션으로만 DB를 준비했으면 활성 단가 정책을 넣는다. 저장소 정책은 교육용 더미 값이다.</p>
+<pre><code class="language-powershell">cd backend
+node --env-file=../.env -r ts-node/register src/db/seed/import-policy.ts ../AI/ai_mvp/assets/pricing-policy.json
+node --env-file=../.env -r ts-node/register src/users/admin-invite.ts &lt;담당자이메일&gt;
+cd ..
+</code></pre>
+<p>초대 링크는 일회 표시된다. 공용 실행 로그·매뉴얼에 붙이지 말고 승인된 담당자에게 전달한다. 로컬은 Mailpit(<code>http://localhost:8025</code>)으로 메일을 볼 수 있다. 관리자 비밀번호를 SQL에 고정하지 않는다. 후속 직원은 <code>/backoffice/admin/users</code>에서 초대한다. 운영자 · 관리자는 고객 로그인(<code>/login</code>)이 아니라 관리자 로그인(<code>/backoffice/login</code>)으로 로그인한다.</p>
+<h3>3.5 FE·BE 실행</h3>
+<p>서로 다른 터미널에서 실행한다.</p>
+<pre><code class="language-powershell">pnpm --filter backend start:dev
+</code></pre>
+<pre><code class="language-powershell">pnpm --filter frontend dev
+</code></pre>
+<p>브라우저: <code>http://localhost:3001</code>. BE: <code>http://localhost:3000/api/v1/health</code>.
+Next 개발 프록시의 기본 BE 주소는 localhost:3000이다. 바꿔야 할 때만 <code>frontend/.env.local</code>에 <code>API_ORIGIN=http://localhost:&lt;BE_PORT&gt;</code>를 둔다. 루트 <code>.env</code>를 Next가 자동으로 모두 읽는다고 가정하지 않는다.
+운영 KakaoCloud가 아닌 저장소(로컬 저장소·가짜 API)를 쓰면 <code>frontend/.env.local</code>에 <code>CSP_STORAGE_ORIGINS=&lt;STORAGE_PUBLIC_ENDPOINT의 출처&gt;</code>도 둔다. 없으면 FE 보안 헤더(CSP)가 막아 파일 올리기·3D 뷰어·녹음·파일 받기가 안 되고 브라우저 콘솔에 CSP 위반이 뜬다.</p>
+<p>저장소를 비우면 파일 기능은 503이며 health도 storage 상태에 따라 503일 수 있다. DB·화면이 떴다는 것과 업로드·견적 전체가 준비됐다는 것은 다르다.</p>
+<h3>3.6 빌드·확인</h3>
+<pre><code class="language-powershell">pnpm --filter backend typecheck
+pnpm --filter backend build
+pnpm --filter frontend build
+</code></pre>
+<p>BE 결과 <code>backend/dist/main.js</code>, 자산 <code>backend/dist/ai/assets/</code>. FE standalone는 <code>frontend/.next/standalone</code>이다. Docker runtime은 BE <code>node dist/main.js</code>, FE <code>node server.js</code>로 시작한다.
+<code>dist/src/main.js</code>가 생기면 tools가 빌드 대상에 섞였는지 <code>backend/tsconfig.build.json</code>을 확인한다. 임시 자산 복사로 덮어 해결하지 않는다.</p>
+<h2>4. 파일 분석과 CPU 워커</h2>
+<h3>4.1 Python 설치</h3>
+<p>Python 3.12 환경에서 저장소 루트 기준:</p>
+<pre><code class="language-powershell">py -3.12 -m venv .venv-worker
+.venv-worker/Scripts/python.exe -m pip install -r backend/worker/requirements-mesh.txt
+.venv-worker/Scripts/python.exe -m pip install -r AI/nl3d_cpu/requirements.txt
+</code></pre>
+<p>Linux는 <code>python3.12 -m venv .venv-worker</code>, <code>.venv-worker/bin/python</code>을 쓴다. 서버 이미지는 <code>libgomp1</code>, <code>libgl1</code>, <code>libglib2.0-0</code>를 설치한다. Open3D 설치·import는 순수 Python 모듈 설치와 다르므로 OS 라이브러리도 확인한다.</p>
+<h3>4.2 로컬 연결</h3>
+<p>새 PowerShell에서 저장소 루트, 가상환경을 PATH에 연결한 뒤 환경파일을 자식에게 전달한다.</p>
+<pre><code class="language-powershell">$env:PATH = &quot;$PWD/.venv-worker/Scripts;$env:PATH&quot;
+$env:PYTHONPATH = &quot;$PWD/AI/mesh_measurement;$PWD/AI/nl3d_cpu;$PWD/backend/worker&quot;
+node --env-file=.env -e &quot;const r=require('node:child_process').spawnSync('python',['-m','analysis_worker','--mode','local'],{cwd:'backend/worker',stdio:'inherit',env:process.env});process.exit(r.status??1)&quot;
+</code></pre>
+<p>이 로컬 모드는 loopback 개발 DB용이다. 운영·관리형 원격 DB에서 큐 우회 모드로 사용하지 않는다. Object Storage 설정은 여전히 필요하며 Pub/Sub 토픽이 없는 개발용 흐름이다. 자연어 3D CPU도 필요한 경우 별도 터미널에서 같은 환경으로 <code>python -m nl3d_worker --mode local</code>을 Node 환경 전달 방식으로 실행한다.</p>
+<p>형상 분석 설정: <code>WORKER_ANALYZER=analysis_worker.mesh_analyzer:analyze</code>, <code>WORKER_ANALYZER_VERSION=0.2.8</code>.
+BE 요청 버전·설치 코드·워커 환경의 값이 다르면 처리하지 않는다.</p>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#59708c"/></marker></defs>
+<rect width="1200" height="820" fill="#f5f7fb"/>
+<style>text{font-family:"Malgun Gothic","Noto Sans CJK KR",sans-serif;fill:#172d46}.box{fill:white;stroke:#cad5e3;stroke-width:2}.arrow{fill:none;stroke:#59708c;stroke-width:2.5;marker-end:url(#a)}.tiny{font-size:16px;fill:#53657d}</style>
+<text x="45" y="55" font-size="30" font-weight="700">Flickdone | 모델 분석에서 견적·검토까지</text>
+<text x="45" y="88" class="tiny">현재 통합 분석기 0.2.8 · 그림은 작업 단계 안내이며 실제 서비스 화면 캡처가 아님</text>
+<rect x="70" y="125" width="470" height="105" rx="16" class="box" style="fill:white"/>
+<text x="90" y="159" font-size="20" font-weight="700">1. 모델 준비</text>
+<text x="90" y="190" font-size="17">STL/OBJ 업로드 또는 3D 생성</text>
+<text x="90" y="216" font-size="17">원본 단위 mm / inch 확인</text>
+<path d="M305 230 V250" class="arrow"/>
+<rect x="70" y="250" width="470" height="105" rx="16" class="box" style="fill:#e7efff"/>
+<text x="90" y="284" font-size="20" font-weight="700">2. 형상 측정</text>
+<text x="90" y="315" font-size="17">크기 · 부피 · 면적 · 두께</text>
+<text x="90" y="341" font-size="17">미세 피처 · 공동 · 교차 검사</text>
+<path d="M305 355 V375" class="arrow"/>
+<rect x="70" y="375" width="470" height="105" rx="16" class="box" style="fill:#e7efff"/>
+<text x="90" y="409" font-size="20" font-weight="700">3. BE 판정 · 가격</text>
+<text x="90" y="440" font-size="17">고객이 고른 제작 조건</text>
+<text x="90" y="466" font-size="17">DFM 규칙 + 가격 + RAG</text>
+<path d="M305 480 V500" class="arrow"/>
+<rect x="70" y="500" width="470" height="105" rx="16" class="box" style="fill:white"/>
+<text x="90" y="534" font-size="20" font-weight="700">4. 견적 · 고객 확인</text>
+<text x="90" y="565" font-size="17">조건이 충족되면 QUOTED</text>
+<text x="90" y="591" font-size="17">주문 시 필요한 WARN 확인</text>
+<path d="M305 605 V625" class="arrow"/>
+<rect x="70" y="625" width="470" height="105" rx="16" class="box" style="fill:white"/>
+<text x="90" y="659" font-size="20" font-weight="700">5. 주문 · 운영</text>
+<text x="90" y="690" font-size="17">주문 정보 · 상태 추적</text>
+<text x="90" y="716" font-size="17">운영자/기업 생산 단계 연결</text>
+<rect x="695" y="285" width="420" height="235" rx="16" class="box" style="fill:#fff0e6"/>
+<text x="715" y="319" font-size="20" font-weight="700">운영자 확인 · IN_REVIEW</text>
+<text x="715" y="350" font-size="17">제작 검사 미완료 → ANALYSIS_FAILED</text>
+<text x="715" y="376" font-size="17">DFM FAIL · 키워드 등 검토 사유</text>
+<text x="715" y="402" font-size="17">기본 형상이 온전하면 가격 계산 가능</text>
+<text x="715" y="428" font-size="17">가격 표시 ≠ 자동 제작 승인</text>
+<path d="M540 305 H630 V335 H695" class="arrow"/>
+<path d="M540 430 H695" class="arrow"/>
+<rect x="695" y="575" width="420" height="130" rx="16" class="box" style="fill:#f8f1ff"/>
+<text x="715" y="609" font-size="20" font-weight="700">밀폐 공동 주의</text>
+<text x="715" y="640" font-size="17">공동 WARN만으로 검토되지는 않음</text>
+<text x="715" y="666" font-size="17">제작 수락·레진 비용은 팀 확인</text>
+<text x="75" y="790" class="tiny">기하 측정 · 제조 정책 · 가격 · 고객 동의 · 운영자 검토는 서로 다른 책임</text></svg>
+<h3>4.3 현재 측정·실패 정책</h3>
+<ul>
+<li>입력 100MiB, 공통 최대 2,097,150면. MM·INCH 입력을 mm로 정규화한다.</li>
+<li>P01과 국소 벽은 마주 보는 면 근거를 사용하며, 미세 피처는 국소 벽·핀 폭·검출 관측을 조건부 결합한다.</li>
+<li>검증된 밀폐 공동 한 몸체는 부피·벽 측정이 가능하다. 공동 WARN 단독은 자동 검토가 아니며 팀의 제작 수락·가격 확인이 필요하다.</li>
+<li>기본 시도 1회. 작은 파일의 동시 실행 메모리 실패, 지정된 일시 오류만 한 번 더 시도하는 예외가 있다.</li>
+<li>제작 검사 일부 미완료라도 기본 형상이 온전하면 <strong>가격을 계산하고 운영자 확인</strong>으로 간다. 가격 표시를 자동 제작 승인으로 해석하지 않는다.</li>
+<li>국소 벽/공동 기본 보호 기한 60초, 미세 피처 30초. 업로드→견적 30초는 목표이며 전체 강제 종료 조건이 아니다.</li>
+<li>시간·자원 상한 등 불완전 결과는 같은 파일의 정식 재분석에서 재사용하지 않도록 작업 전용 키를 사용한다.</li>
+</ul>
+<h2>5. 웹·CPU 서버 배포</h2>
+<h3>5.1 서버 사전 준비</h3>
+<p>Linux 서버에 Docker Engine·Compose v2·SSH 배포 계정을 준비한다. 공개 포트는 80/443, SSH는 허용된 배포 경로로 제한하고 DB·워커를 직접 공개하지 않는다. CPU 서버는 웹 서버를 통한 ProxyJump 경로를 따른다.</p>
+<table>
+<thead>
+<tr>
+<th>위치</th>
+<th>파일·역할</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>웹 배포 홈 <code>d110-deploy/</code></td>
+<td><code>dev.compose.env</code> 또는 <code>qa.compose.env</code>, BE 비밀 환경파일</td>
+</tr>
+<tr>
+<td>worker 홈 <code>d110-worker-deploy/</code></td>
+<td><code>analysis.env</code>, <code>nl3d.env</code>, <code>worker.compose.env</code></td>
+</tr>
+<tr>
+<td>GitLab CI</td>
+<td>Masked/Protected 값, SSH 키·known_hosts는 File 변수</td>
+</tr>
+</tbody>
+</table>
+<p>Compose 입력은 <code>FRONTEND_IMAGE</code>, <code>BACKEND_IMAGE</code>, <code>BACKEND_ENV_FILE</code>이다. BE 실제 설정은 <code>BACKEND_ENV_FILE</code>이 가리키는 별도 파일로 들어간다. <strong>Compose의 <code>--env-file</code>과 서비스의 <code>env_file</code>은 다르다.</strong> 실제 파일은 권한 600으로 관리한다.</p>
+<h3>5.2 빌드 이미지</h3>
+<pre><code class="language-bash">docker build -f frontend/Dockerfile -t d110-frontend:&lt;tag&gt; .
+docker build -f backend/Dockerfile --target runtime -t d110-backend:&lt;tag&gt; .
+docker build -f backend/Dockerfile --target migration -t d110-backend-migration:&lt;tag&gt; .
+docker build -f backend/worker/Dockerfile -t d110-cpu-worker:&lt;tag&gt; .
+</code></pre>
+<p><strong>build context는 항상 저장소 루트(<code>.</code>)</strong>다. BE는 <code>packages/log-redaction</code> workspace와 pnpm 링크가 필요하므로 backend 폴더만 context로 빌드하지 않는다. 실제 팀 배포는 아래 CI의 이미지 파일 전달·체크섬 절차를 사용한다. Registry에서 무조건 pull하는 배포가 아니다.</p>
+<h3>5.3 GitLab 배포 순서</h3>
+<ol>
+<li>Dev는 보호된 <code>develop</code> 파이프라인, QA는 현재 <code>main</code>을 가리키는 보호된 <code>vX.Y.Z</code> 태그 파이프라인을 사용한다.</li>
+<li>GitLab Settings → CI/CD → Variables에 호스트·SSH 키·known_hosts를 등록한다. 키 이름은 05장 참고. SSH fingerprint는 신뢰 경로로 확인한다.</li>
+<li>Dev의 <code>dev-deploy</code> 수동 실행 → <code>dev-rollout</code> → 하위 <code>prepare-deployment</code>에서 이미지와 마이그레이션 계획을 만든다.</li>
+<li><code>migration-review.md</code>·<code>deployment-plan.json</code>의 대상·기준 DB·미적용 SQL을 담당자가 검토한다.</li>
+<li>미적용 SQL이 있으면 생성된 하위 <code>approve-migrations-and-deploy</code>, 없으면 <code>deploy-app</code>을 실행한다. DB 승인 단계를 임의로 건너뛰지 않는다.</li>
+<li>성공한 <strong>같은 하위 파이프라인</strong>의 <code>deploy-cpu-workers</code>를 실행한다. 워커 이미지는 별도 수동 배포이며 모든 웹 배포에 자동 포함되지 않는다.</li>
+<li>QA는 <code>qa-deploy</code> → <code>qa-rollout</code> 및 생성 하위 배포 절차를 따른다. Dev·QA의 환경파일·DB·버킷·구독을 섞지 않는다.</li>
+</ol>
+<p>해당 절차는 <code>infra/WEB.md</code>, <code>infra/WORKER.md</code>, <code>infra/scripts/*</code>, <code>infra/ci/*</code>가 원본이다. 서버는 <code>docker load</code>로 등록한 이미지 태그를 Compose에서 사용하며 설정·이미지 체크섬과 이전 배포 번호를 검사한다.</p>
+<h3>5.4 최초 HTTPS·프록시</h3>
+<ul>
+<li><code>infra/nginx/https.conf</code>의 도메인과 인증서 경로를 배포 도메인에 맞춘다. Dev 기본은 <code>dev.flickdone.co.kr</code>다.</li>
+<li>최초에는 DNS와 ACME HTTP challenge 경로를 준비해 인증서를 먼저 발급한다. 인증서 파일이 없는 상태에서 HTTPS server 구성을 그대로 켜면 Nginx가 뜨지 않는다.</li>
+<li><code>infra/certbot/www</code>, <code>infra/certbot/conf</code>의 상대 위치를 보존한다. TLS 갱신은 <code>infra/scripts/renew-certificate.sh</code> 절차를 따른다.</li>
+<li>운영 FE의 <code>API_ORIGIN</code>은 비우고 Nginx가 <code>/api/v1</code>을 BE로 직접 전달한다. Next를 한 번 더 거치면 사용자 IP 기반 제한이 잘못 묶일 수 있다.</li>
+<li><code>TRUST_PROXY_HOPS=1</code>은 현재 Nginx 한 홉 기준이다. 앞에 LB를 더 두면 다시 검토한다.</li>
+<li><code>NEXT_PUBLIC_*</code> 입금 안내는 빌드 시 고정된다. 실제 계좌를 바꾸면 FE 재빌드가 필요하다. 현재 Dockerfile에는 별도 deposit build ARG가 없으므로 CI 빌드 시 전달 경로를 담당자가 확인해야 하며 서버 runtime env만 바꿔 해결되지 않는다.</li>
+<li>FE 보안 헤더(CSP)는 요청마다 <code>frontend/src/proxy.ts</code>가 붙이고, 저장소 서명 URL 출처는 <code>CSP_STORAGE_ORIGINS</code>를 FE 서버가 요청 때 읽는다. 비우면 운영 KakaoCloud Object Storage(<code>https://objectstorage.kr-central-2.kakaocloud.com</code>)만 연다. 서버에서는 <code>infra/compose.server.yml</code>이 Compose 입력 파일(<code>dev.compose.env</code> 또는 QA용 파일)의 <code>CSP_STORAGE_ORIGINS</code>를 FE 컨테이너로 넘긴다. <code>backend.env</code>만 고치면 FE에 전달되지 않는다. 다른 저장소로 옮기면 BE <code>STORAGE_PUBLIC_ENDPOINT</code>(없으면 <code>STORAGE_ENDPOINT</code>)의 출처를 이 값에 적는다. 값은 기본 목록을 대체하므로 필요한 출처를 모두 적고, 바꾼 뒤 FE 이미지는 다시 빌드하지 않아도 되지만 FE 컨테이너는 다시 만든다(<code>infra/WEB.md</code>). 새 외부 스크립트·iframe 출처는 <code>frontend/src/lib/csp.ts</code>에 더한다.</li>
+<li>HTTPS server는 <code>Strict-Transport-Security: max-age=31536000</code>을 보낸다(<code>includeSubDomains</code>·<code>preload</code> 없음). 브라우저에 최대 1년 남아 코드를 되돌려도 바로 풀리지 않으므로, 도메인을 HTTP로 되돌릴 계획이 있으면 먼저 검토한다. 반영 전 <code>nginx -t</code>, 반영 후 응답 헤더의 HSTS와 HTML의 CSP를 확인한다.</li>
+</ul>
+<h3>5.5 워커 버전 전환</h3>
+<p>BE·Python 코드·서버 <code>analysis.env</code>를 <strong>0.2.8</strong>로 함께 맞춘다. 파이프라인이 <code>analysis.env</code>를 자동 수정하지 않는다. 설정 검사 후 <code>deploy-cpu-workers</code>로 실제 컨테이너를 교체한다.
+<code>--check-config</code>는 형식 검사다. DB·Pub/Sub·Storage 접속과 실제 결과 저장은 작업 한 건으로 확인해야 한다.
+CPU 종료 유예는 분석 16분·자연어 후처리 11분이다. 즉시 강제 종료보다 진행 중 작업의 마무리·lease를 확인한다.
+버전 전환 후 예전 결과를 새 버전으로 DB에서 고쳐 재사용하지 않는다. <strong>작품 기부 금액은 운영 화면에서 작품마다 다시 저장해 재분석</strong>한다.
+11/25 이후 코드는 고객이 직접 올리지 않은 파일(말로 만든 결과·작품 복사본·시연 원본)에 화면용 미리보기(<code>settings.displayPreview</code>)를 만든다. 옛 워커는 이 설정을 거절하므로 <strong>워커를 먼저, BE를 나중에</strong> 배포한다. 그 전에 분석한 해당 파일은 다시 분석해야 고객 3D 뷰어·공개 작품 모델이 보인다(대상 찾기 SQL은 <code>docs/api.md</code> 파일 받기 절).</p>
+<h2>6. GPU 설치·실행</h2>
+<p>GPU 생성 기능 없이 일반 STL 업로드→분석→견적만 실행할 수도 있다. GPU까지 사용하려면 <a href="#doc-2">외부 서비스</a>의 모델·라이선스와 원본 <code>AI/nl3d_gpu/README.md</code>, <code>docs/ai/173-nl3d-gpu-worker.md</code>를 함께 따른다.</p>
+<ol>
+<li>Linux NVIDIA 드라이버·CUDA 12.4 호환 상태를 <code>nvidia-smi</code>로 확인한다. 기존 검증 환경은 L40S·Python 3.12.6이다.</li>
+<li>CPU와 분리한 GPU 환경을 만들고 torch 2.6.0+cu124 / torchvision 0.21.0+cu124를 cu124 저장소에서 먼저 설치한다.</li>
+<li><code>AI/nl3d_gpu/requirements-gpu.txt</code>를 따른다. <code>utils3d</code>의 no-deps 설치, flash-attn wheel, TRELLIS.2의 CuMesh/FlexGEMM/o_voxel 네이티브 빌드가 별도로 필요하다. 단일 <code>pip install</code> 한 줄로 모든 환경이 완성된다고 보장하지 않는다.</li>
+<li><code>models.json</code>의 revision·파일 SHA-256을 기준으로 모델과 소스를 로컬에 준비한다. BiRefNet은 transformers 4.57.1 별도 Python, Blender 4.3 실행 파일이 필요하다.</li>
+<li><code>NL3D_GPU_*</code> 경로·BE <code>/api/v1</code> 주소·<code>GPU_WORKER</code> 서비스 토큰을 환경으로 주입한다. GPU 서버에는 DB·클라우드·Qwen 키를 전달하지 않는다.</li>
+<li>SSAFY 공유 서버는 합의한 GPU 1번을 사용한다. 포팅 대상 장비에서 번호를 무조건 1로 고정하지 말고 담당 GPU를 확인한다.</li>
+</ol>
+<pre><code class="language-bash">cd AI/nl3d_gpu
+export CUDA_VISIBLE_DEVICES=&lt;승인받은_GPU번호&gt;
+python -m nl3d_gpu.worker --check-config
+tmux new -s nl3d-worker
+bash run_worker.sh
+</code></pre>
+<p>GPU 워커는 BE에 HTTPS Pull하므로 별도 FastAPI 서버·외부 포트·개인 역방향 터널을 만들 필요가 없다. <code>run_worker.sh</code>는 CUDA 문맥 오류 종료 코드 75만 재시작한다. 설정 오류를 무한 재시작하지 않는다.</p>
+<h2>7. 연결 확인과 장애 대응</h2>
+<table>
+<thead>
+<tr>
+<th>단계</th>
+<th>확인 방법</th>
+<th>합격 기준·한계</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>설정</td>
+<td>Compose <code>config --quiet</code>, 워커 <code>--check-config</code></td>
+<td>값 형식 검사. 실제 연결 보장은 아님</td>
+</tr>
+<tr>
+<td>웹</td>
+<td>Dev/QA HTTPS 접속</td>
+<td>TLS·화면·정적 자산 정상</td>
+</tr>
+<tr>
+<td>API</td>
+<td><code>/api/v1/health</code></td>
+<td>DB/Storage 결과 확인. 503 원인을 분리</td>
+</tr>
+<tr>
+<td>파일</td>
+<td>작은 공식 STL 업로드</td>
+<td>complete·분석 job·파일 조회 성공</td>
+</tr>
+<tr>
+<td>워커</td>
+<td>JOB_CLAIMED → ANALYZER_STAGE → 결과 저장</td>
+<td>버전·job·attempt로 연결</td>
+</tr>
+<tr>
+<td>견적</td>
+<td>조건 선택 → 견적 받기</td>
+<td>정상 QUOTED 또는 근거 있는 IN_REVIEW</td>
+</tr>
+<tr>
+<td>GPU</td>
+<td>생성 확인 → 실행 → 결과 수락</td>
+<td>GPU·CPU·분석 각각의 완료 확인</td>
+</tr>
+<tr>
+<td>주문</td>
+<td>WARN 확인·받는 분·입금 안내</td>
+<td>확인된 시험 환경에서 상태 전환 검증</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash"># 배포 호스트, 환경파일 경로를 실제 값으로 교체한 뒤 사용
+docker compose --env-file &lt;compose.env&gt; -f infra/compose.base.yml -f infra/compose.server.yml ps
+docker compose --env-file &lt;compose.env&gt; -f infra/compose.base.yml -f infra/compose.server.yml logs --tail 100 backend
+</code></pre>
+<p>Grafana가 준비됐다면 Explore의 예시:</p>
+<pre><code class="language-logql">{environment=&quot;dev&quot;, service=&quot;analysis-worker&quot;} |= &quot;ANALYZER_EXECUTION_FAILED&quot;
+{environment=&quot;dev&quot;, service=&quot;analysis-worker&quot;} |= &quot;JOB_NEEDS_REVIEW&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>증상</th>
+<th>우선 확인</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>DB 인증 실패</td>
+<td>볼륨의 실제 계정과 env 일치, PC/컨테이너의 호스트·포트 구분</td>
+</tr>
+<tr>
+<td>aliases.json ENOENT</td>
+<td>최신 tsconfig.build.json·dist/main.js·dist/ai/assets 정렬</td>
+</tr>
+<tr>
+<td>업로드 CORS/403</td>
+<td>버킷 CORS·서명 버킷 <code>&lt;프로젝트ID&gt;:&lt;버킷&gt;</code>과 일반 버킷 구분·ListBucket 권한</td>
+</tr>
+<tr>
+<td>올리기·3D 뷰어 막힘</td>
+<td>브라우저 콘솔 CSP 위반 출처 ↔ <code>CSP_STORAGE_ORIGINS</code>(비우면 운영 KakaoCloud), 5.4</td>
+</tr>
+<tr>
+<td>큐 대기 지속</td>
+<td>발행 토픽/구독 ID·역할 권한·워크 버전·consumer 실행 여부</td>
+</tr>
+<tr>
+<td>형상 실패 90초 등</td>
+<td>analyze 전체 시간만 보지 말고 step/reason/exception/where와 job·attempt 수집</td>
+</tr>
+<tr>
+<td>가격은 보이는데 검토</td>
+<td>기본 형상은 측정됐지만 제작 검사가 미완료일 수 있음. 실패로 숨기거나 PASS로 바꾸지 않음</td>
+</tr>
+<tr>
+<td>새 분석도 같은 미측정</td>
+<td>같은 버전 완전 결과의 재사용인지, 작업 전용 키 적용 대상인지 구분</td>
+</tr>
+<tr>
+<td>Qwen 호출 중단</td>
+<td>enable·endpoint·모델·누적 모드 확인. cumulative 기본80은 사용자별/시간당 한도가 아님</td>
+</tr>
+<tr>
+<td>작품 기부 금액 준비 중</td>
+<td>분석 버전 변경 후 작품별 재저장·재분석 여부</td>
+</tr>
+</tbody>
+</table>
+<p>로그를 공유할 때 토큰·서명 URL·고객 원문·개인정보를 제외한다. <code>compose config</code> 전체 출력 대신 <code>--quiet</code>를 사용한다. 이 매뉴얼을 만들면서 실제 서버 설정을 바꾸거나 장애를 재현한 것은 아니다.</p>
+<h2>8. 중단·복구·인수 완료</h2>
+<p>로컬 종료는 해당 Compose의 <code>stop</code> 또는 <code>down</code>을 사용하되, 기존 데이터가 있는 DB에서 <code>down -v</code>를 실행하지 않는다. 서버 장애 복구는 릴리스 스크립트의 잠금·체크섬·이전 이미지 보존 절차를 따른다. 앱 이미지 롤백과 DB 스키마 롤백은 같지 않으며 SQL을 임의로 역적용하지 않는다.</p>
+<p>인수 완료 전에 <strong>실제 이미지 SHA·모델/분석기 버전·DB 버전·도메인/TLS·DB/Storage/큐 권한·정책·관리자·정상/검토/주문·GPU 선택 기능</strong>을 확인한다.</p></section>
+<section id="doc-2"><h1>02. 외부 서비스·모델 준비</h1>
+<h2>1. 연동 목록</h2>
+<table>
+<thead>
+<tr>
+<th>서비스</th>
+<th>준비·가입 주체</th>
+<th>필요한 것</th>
+<th>설정 위치</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GitLab</td>
+<td>팀 프로젝트·Runner 관리자</td>
+<td>저장소 접근, protected runner/tag/variables, SSH 배포 경로</td>
+<td><code>.gitlab-ci.yml</code>, <code>infra/ci/</code></td>
+</tr>
+<tr>
+<td>KakaoCloud VM/VPC</td>
+<td>기업·인프라 담당</td>
+<td>Dev/QA VM, 사설망, NAT, 방화벽, SSH 배포 계정</td>
+<td>서버별 배포 환경파일</td>
+</tr>
+<tr>
+<td>관리형 PostgreSQL</td>
+<td>DB 관리자</td>
+<td>접속 허용·DB 계정·확장·스키마·백업 정책</td>
+<td>DATABASE_URL</td>
+</tr>
+<tr>
+<td>Object Storage</td>
+<td>기업·인프라 담당</td>
+<td>환경별 비공개 버킷, S3 호환 endpoint/region/key</td>
+<td>STORAGE_*</td>
+</tr>
+<tr>
+<td>Pub/Sub v2</td>
+<td>기업·인프라 담당</td>
+<td>환경별 작업 2종의 토픽/구독 및 Publish/Pull/ACK 권한</td>
+<td>PUBSUB_*</td>
+</tr>
+<tr>
+<td>Qwen 호환 서버</td>
+<td>모델 서버 담당</td>
+<td>HTTPS endpoint·키·허용 모델명·용량</td>
+<td>QWEN_*</td>
+</tr>
+<tr>
+<td>SMTP</td>
+<td>메일/도메인 관리자</td>
+<td>TLS SMTP 계정·인증한 발신 도메인</td>
+<td>SMTP_URL, MAIL_FROM</td>
+</tr>
+<tr>
+<td>GPU/모델 저장소</td>
+<td>GPU 운영자</td>
+<td>NVIDIA GPU·가중치·라이선스·네이티브 확장</td>
+<td>NL3D_GPU_*</td>
+</tr>
+<tr>
+<td>Grafana/Loki</td>
+<td>인프라 담당</td>
+<td>별도 관측 서버·수집기·접근 계정</td>
+<td>infra/logging/</td>
+</tr>
+<tr>
+<td>MES</td>
+<td>기업 운영자</td>
+<td>서비스 토큰과 scope, 상태 이벤트 계약</td>
+<td>API 8장·서비스 클라이언트</td>
+</tr>
+</tbody>
+</table>
+<p>특화 프로젝트의 Google OAuth·KIS·Vercel·Kafka 설정은 이 프로젝트에 적용하지 않는다. 현재 고객 인증은 BE의 이메일 기반 회원가입·로그인이다. 아이콘 파일만으로 소셜 로그인이 구현됐다고 판단하지 않는다.</p>
+<h2>2. KakaoCloud 생성 순서</h2>
+<ol>
+<li>기업에서 승인한 프로젝트·리전·비용 범위에 접근 권한을 받는다.</li>
+<li>Dev/QA 서브넷·보안그룹·DB·버킷·큐를 구분한다. 워커는 사설망에서 DB와 저장소·큐에 접근하도록 NAT를 준비한다.</li>
+<li>관리형 DB에 앱 계정과 필요한 확장을 준비한다. 통계용 로그인은 별도 읽기 계정으로 만든다.</li>
+<li>비공개 Object Storage 버킷과 역할별 최소 권한 키를 발급받는다.</li>
+<li>환경당 형상 분석과 자연어3D CPU의 토픽·Pull 구독을 각각 만든다. 표시 이름 대신 API ID를 사용한다.</li>
+<li>웹·워커 서버 환경파일과 GitLab CI 변수를 보안 채널로 등록한다. 키 원문을 이 문서에 추가하지 않는다.</li>
+</ol>
+<p>관리 콘솔의 메뉴 이름·요금·권한은 계정에 따라 다를 수 있다. 자동으로 생성됐다고 가정하지 말고 인프라 담당이 실제 리소스 ID와 접근 검사를 확인한다.</p>
+<h2>3. Object Storage</h2>
+<ul>
+<li><code>STORAGE_ENDPOINT</code>는 서버 SDK 주소, <code>STORAGE_PUBLIC_ENDPOINT</code>는 브라우저에서 접속할 서명 URL 주소다. 서명 후 host를 바꾸면 안 된다.</li>
+<li><code>STORAGE_BUCKET</code>은 일반 버킷명이다. KakaoCloud 브라우저 서명에는 별도로 <code>STORAGE_SIGNATURE_BUCKET=&lt;프로젝트ID&gt;:&lt;버킷명&gt;</code>을 사용한다.</li>
+<li>private 접근, <code>uploads/</code> 임시 객체 1일 만료, APP_ORIGIN의 PUT/GET 및 Content-Type CORS를 준비한다.</li>
+<li>서버는 읽기·쓰기·복사·삭제와 ListBucket(업로드 확인·health)이 필요하다.</li>
+<li><code>STORAGE_ORPHAN_CLEANUP=1</code>은 해당 버킷을 한 DB만 쓸 때만 사용한다. 여러 개발 DB가 공용 버킷을 쓰면 다른 DB 파일을 지울 수 있다.</li>
+<li>로컬 compose에는 MinIO가 포함돼 있지 않다. 별도 승인된 S3 호환 저장소를 준비한다. MinIO는 bucket CORS 대신 <code>MINIO_API_CORS_ALLOW_ORIGIN</code>이 필요한 버전이 있다.</li>
+</ul>
+<h2>4. Pub/Sub</h2>
+<table>
+<thead>
+<tr>
+<th>용도</th>
+<th>BE 발행 키</th>
+<th>워커 구독 키</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>형상 분석</td>
+<td>PUBSUB_TOPIC_ID</td>
+<td>PUBSUB_SUBSCRIPTION_ID</td>
+</tr>
+<tr>
+<td>자연어 3D CPU</td>
+<td>PUBSUB_MODEL_JOB_TOPIC_ID</td>
+<td>PUBSUB_MODEL_JOB_SUBSCRIPTION_ID</td>
+</tr>
+</tbody>
+</table>
+<p>공통 endpoint는 <strong>경로 없는 HTTPS 기본 주소</strong>다. 코드가 <code>/v2</code> 경로를 붙인다. BE에는 발행 권한, 해당 CPU 워커에는 자기 구독의 Pull·ACK 권한을 준다. GPU는 BE Pull이므로 GPU 토픽을 따로 만들지 않는다. 로컬 DB polling 모드와 Pub/Sub를 같은 작업의 소비자로 동시에 켜 두지 않는다.</p>
+<h2>5. Qwen</h2>
+<ul>
+<li><code>QWEN_BASE_URL</code>·<code>QWEN_API_KEY</code>·<code>QWEN_MODEL</code>을 담당자에게 받는다. 저장소 예시 모델은 <code>qwen3.8-27b</code>이며 서버에 실제 존재하는 이름인지 확인한다.</li>
+<li><code>AI_MVP_ENABLE_MODEL=1</code>은 모델 사용, <code>DFM_EXPLAIN_ENABLE_MODEL=1</code>은 견적 DFM 설명 생성이다. 모델 없이도 규칙 기본 설명은 남는다.</li>
+<li><code>AI_MODEL_CALL_LIMIT_MODE=cumulative</code> 기본은 공급자 인스턴스별 누적80회다. 시간당 자동 초기화나 사용자별 한도가 아니다.</li>
+<li>승인한 운영 환경에서 <code>unlimited</code>를 명시하면 누적 상한만 해제한다. BE 사용자 제한·공용 동시 실행4·기한·재시도 제한은 유지한다.</li>
+<li><code>.env</code> 변경만으로 실행 중 컨테이너 설정이 바뀌지 않는다. 배포된 BE의 실제 주입값과 재기동 여부를 담당자가 확인한다.</li>
+</ul>
+<h2>6. GPU 모델과 라이선스</h2>
+<p>아래는 <code>AI/nl3d_gpu/models.json</code>의 고정 입력이다. 최신 모델로 무조건 바꿔 받지 않는다.</p>
+<table>
+<thead>
+<tr>
+<th>모델</th>
+<th>저장소</th>
+<th>revision</th>
+<th>선언 라이선스</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FLUX.2-klein-4B</td>
+<td>black-forest-labs/FLUX.2-klein-4B</td>
+<td>e7b7dc27f91deacad38e78976d1f2b499d76a294</td>
+<td>Apache-2.0</td>
+</tr>
+<tr>
+<td>BiRefNet_HR</td>
+<td>ZhengPeng7/BiRefNet_HR</td>
+<td>a7a562f6fd16021180f2f4348f4de003a2d3d1e1</td>
+<td>MIT</td>
+</tr>
+<tr>
+<td>Alchemy3D</td>
+<td>libadi/Alchemy3D</td>
+<td>65a1a0af68cf31343dcf3bf9495fe62c0e169a3c</td>
+<td>Apache-2.0</td>
+</tr>
+<tr>
+<td>DINOv3</td>
+<td>facebook/dinov3-vitl16-pretrain-lvd1689m</td>
+<td>ea8dc2863c51be0a264bab82070e3e8836b02d51</td>
+<td>Meta 별도 DINOv3 조건</td>
+</tr>
+<tr>
+<td>TRELLIS.2-4B</td>
+<td>microsoft/TRELLIS.2-4B</td>
+<td>af44b45f2e35a493886929c6d786e563ec68364d</td>
+<td>MIT</td>
+</tr>
+</tbody>
+</table>
+<p>다운로드는 각 저장소의 접근·라이선스 조건을 확인한 GPU 운영자가 수행한다. 필요한 경우 본인 계정으로 승인받으며 HF 토큰을 배포 문서에 쓰지 않는다. <code>models.json</code>의 소스 revision·파일 해시와 전체 의존성까지 확인한다. 위 표는 각 구성요소의 라이선스이며 생성물의 권리·업무 사용 허가를 대신하지 않는다.</p>
+<h3>GPU 서비스 인증</h3>
+<p>BE 관리자가 <code>GPU_WORKER</code> scope의 서비스 토큰을 발급해 GPU 서버에만 등록한다. <code>NL3D_GPU_API_BASE_URL</code>에는 <code>/api/v1</code>을 포함한다. 토큰은 최초 표시 후 다시 조회할 수 없고 DB에는 해시를 저장한다. 분실 시 폐기·재발급한다. GPU에는 DB 비밀번호·클라우드 키·Qwen 키를 주지 않는다. 자세한 발급 명령과 대상 DB 확인은 <code>docs/ai/173-nl3d-gpu-worker.md</code>를 따른다.</p>
+<h2>7. SMTP·DNS/TLS·로그</h2>
+<ul>
+<li>로컬 메일은 Mailpit, 외부 SMTP는 smtps:465 또는 STARTTLS:587을 지원해야 한다. 발신 도메인 인증·MAIL_FROM을 확인한다.</li>
+<li>APP_ORIGIN이 틀리면 초대 메일 링크가 localhost나 다른 환경으로 간다.</li>
+<li>HTTPS 인증서·DNS와 Dev/QA 도메인 매핑을 준비한다. 실제 개인키·서버 IP·접속 비밀번호는 이 자료에 넣지 않는다.</li>
+<li>Grafana/Loki/Caddy와 Dev Alloy 구성은 <code>infra/logging/README.md</code>를 따른다. AWS 로그 관측 자원은 업무 Web/API의 KakaoCloud 구성과 별개다. 로그 전송은 승인된 범위에서만 켠다.</li>
+</ul>
+<h2>8. 인수 시 별도 전달할 비밀·계정 목록</h2>
+<p>클라우드 프로젝트 권한, 배포 SSH 키·검증된 known_hosts, DB 로그인, 저장소/큐 역할별 키, Qwen 연결, SMTP 로그인, GPU 서비스 토큰, Grafana 접근 계정, 첫 관리자 초대 링크를 <strong>별도 보안 채널</strong>로 전달한다. 이 문서에는 값이 없으며 특정 팀원의 개인 계정을 공용 운영 계정으로 사용하도록 안내하지 않는다.</p></section>
+<section id="doc-3"><h1>03. DB 복원·초기화 안내</h1>
+<h2>1. 제공 파일의 정확한 범위</h2>
+<p><code>03_DB_덤프.sql</code>은 이번 포팅 문서를 위해 <strong>새 일회용 PostgreSQL 17.11 + pgvector 0.8.7</strong>에 아래를 적용한 뒤 <code>pg_dump</code>로 만든 복원본이다.</p>
+<ul>
+<li>기준 소스: develop <code>1f5a7e29</code>(2026-11-27). 12/2에 이 커밋으로 다시 만들었다.</li>
+<li>마이그레이션: <code>0000_init</code> ~ <code>0034_master_mode_dfm_check</code>, 총 <strong>35개</strong>. 11/17판(<code>0031</code>까지)에 <code>0032_user_addresses</code>(회원 배송지)·<code>0033_master_mode</code>(말로 만들기 마스터 모드)·<code>0034_master_mode_dfm_check</code>(<code>master_mode_settings.dfm_check_enabled</code>, DFM 검증 스위치, 기본 켜짐)를 더했다.</li>
+<li>데이터: 저장소 <code>AI/ai_mvp/assets/pricing-policy.json</code>의 교육용 더미 정책·마스터만.</li>
+<li>사용자·주문·견적·모델 원본·토큰·계정 암호·운영 데이터 없음.</li>
+<li>스키마: public·drizzle·stats, vector·pgcrypto 확장, 통계 NOLOGIN 역할.</li>
+</ul>
+<p>따라서 <strong>실제 Dev/QA DB의 최신 업무 데이터 덤프가 아니다.</strong> 제출용 재설치 자료다. 운영 데이터가 반드시 필요하면 인프라·DB 담당의 승인된 백업 절차를 별도로 따른다.</p>
+<h2>2. 검증 결과</h2>
+<p>새 <code>restored</code> DB에 <code>psql ON_ERROR_STOP=1</code>로 복원하고 다음을 확인했다.</p>
+<table>
+<thead>
+<tr>
+<th>항목</th>
+<th style="text-align: right;">결과</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>마이그레이션 이력</td>
+<td style="text-align: right;">35</td>
+</tr>
+<tr>
+<td>사용자</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>ACTIVE 단가 정책</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td>public 업무 테이블</td>
+<td style="text-align: right;">40</td>
+</tr>
+<tr>
+<td>복원 오류</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<p><code>pg_dump</code> 결과에서 확장 생성문만 맨 앞으로 옮기고 NOLOGIN 역할 생성문을 추가했다(12/2 다시 만듦, 그 밖의 본문은 그대로). 소유자·암호를 이식하지 않는다. <code>pg_dump</code> 17.11의 <code>\restrict</code>와 <code>transaction_timeout</code>을 포함하므로 <strong>17.11과 호환되는 psql/PG17</strong>로 복원한다. PostgreSQL 15 복원용이라고 주장하지 않는다.</p>
+<h2>3. 복원 방법 — 새 로컬 DB 전용</h2>
+<p>기존 서비스 DB에 덮어쓰지 않는다. 확장과 역할을 만들 권한이 있는 새 로컬 인스턴스를 준비한다. 실제 값을 명령 이력·문서에 기록하지 않는다.</p>
+<p>PowerShell, 저장소 루트:</p>
+<pre><code class="language-powershell">$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding UTF8 ./exec/03_DB_덤프.sql |
+  docker exec -i orinu-db psql -U &lt;DB_USER&gt; -d &lt;새_DB_NAME&gt; -v ON_ERROR_STOP=1
+</code></pre>
+<p>Bash:</p>
+<pre><code class="language-bash">docker exec -i orinu-db psql -U &lt;DB_USER&gt; -d &lt;새_DB_NAME&gt; -v ON_ERROR_STOP=1 &lt; exec/03_DB_덤프.sql
+</code></pre>
+<p><code>&lt;...&gt;</code>는 실제 DB 관리자·새 DB 이름으로 바꾼다. 새 DB가 없으면 운영자가 먼저 만든다. 확장·역할 권한이 제한된 관리형 DB에서는 DBA가 사전에 준비해야 한다. 같은 SQL을 이미 복원한 DB에 다시 실행하지 않는다.</p>
+<p>확인 SQL:</p>
+<pre><code class="language-sql">SELECT count(*) FROM drizzle.__drizzle_migrations; -- 35
+SELECT count(*) FROM users;                       -- 0
+SELECT version, status FROM pricing_policies WHERE status='ACTIVE';
+SELECT extname, extversion FROM pg_extension WHERE extname IN ('vector','pgcrypto');
+</code></pre>
+<p>이후 DATABASE_URL을 새 DB로 맞추고 관리자 초대 절차를 진행한다. <strong>덤프에 마이그레이션 이력이 있으므로 SQL을 다시 합쳐 적용하거나 이력 테이블을 비우지 않는다.</strong> 이후 소스가 더 발전했다면 정상 <code>db:migrate</code>가 미적용분만 처리하게 한다.</p>
+<h2>4. 덤프 대신 마이그레이션으로 시작</h2>
+<pre><code class="language-powershell">pnpm --filter backend db:migrate
+cd backend
+node --env-file=../.env -r ts-node/register src/db/seed/import-policy.ts ../AI/ai_mvp/assets/pricing-policy.json
+cd ..
+</code></pre>
+<p>먼저 vector·pgcrypto 확장을 준비한다. 같은 정책 버전이 있으면 import는 건너뛴다. SQL 복원 경로와 이 초기화 경로 중 하나로 새 DB를 준비한다.</p>
+<h2>5. 계정·속성 정의 파일</h2>
+<table>
+<thead>
+<tr>
+<th>파일</th>
+<th>내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>.env.example</code></td>
+<td>DB URL·로컬 DB·SMTP·모델·저장소·큐 등 키 이름</td>
+</tr>
+<tr>
+<td><code>backend/src/config/env.ts</code></td>
+<td>BE 필수값·길이·URL·TLS·범위 검증</td>
+</tr>
+<tr>
+<td><code>backend/drizzle.config.ts</code></td>
+<td>루트/backend env 읽기·스키마·마이그레이션 폴더</td>
+</tr>
+<tr>
+<td><code>backend/src/db/schema/*</code></td>
+<td>테이블·enum·관계의 코드 정의</td>
+</tr>
+<tr>
+<td><code>backend/drizzle/*.sql</code>, <code>meta/_journal.json</code></td>
+<td>적용 순서·이력</td>
+</tr>
+<tr>
+<td><code>infra/db/init/001-extensions.sql</code></td>
+<td>로컬 첫 기동 확장</td>
+</tr>
+<tr>
+<td><code>backend/src/users/admin-invite.ts</code></td>
+<td>첫 관리자 초대, 비밀번호 고정 없음</td>
+</tr>
+<tr>
+<td><code>backend/drizzle/0021_stats_ask.sql</code></td>
+<td>통계 뷰·orinu_stats_reader NOLOGIN 역할</td>
+</tr>
+<tr>
+<td><code>backend/README.md</code> 통계 절</td>
+<td>별도 읽기 로그인 생성·STATS_DATABASE_URL</td>
+</tr>
+</tbody>
+</table>
+<h2>6. 실제 운영 데이터 백업은 별도</h2>
+<p><code>infra/DB_BACKUP.md</code>와 <code>infra/scripts/backup-dev-database.py</code>는 현재 문서상 Dev PG15·pgvector0.8.4를 대상으로 <strong>원본 읽기 전용 백업 → 외부 통신 없는 격리 복원</strong>을 수행한다. 다른 DB 버전이면 중단한다. 산출물은 서버의 제한된 디렉터리에 남기고 GitLab artifact·로컬 PC로 옮기지 않는 원칙이다. 이 매뉴얼 작성에서는 해당 운영 백업을 실행하지 않았다.</p>
+<p>DB에는 파일 메타데이터만 있으므로 Object Storage 객체·GPU 가중치·서명 키까지 복구되는 것이 아니다. 파일 저장소의 별도 백업·복구 정책도 담당자가 확인한다.</p>
+<p>복원 SQL SHA-256: <code>e8b6d581f0041468f56fc14a835bfac30310788a86a0e2074008ae40c79898be</code></p></section>
+<section id="doc-4"><h1>04. 화면별 시연 시나리오</h1>
+<h2>1. 시연 기준</h2>
+<p>대상: 데스크톱 Chrome, 확인된 Dev 또는 QA 주소. 권장 핵심 8~10분, GPU 생성은 대기 시간이 길어 선택 시연으로 분리한다. 이 문서는 현재 라우트·버튼·업무 규칙을 소스로 대조한 안내이며, 이번 작성 중 실서비스 로그인·주문을 실행하지 않았다.</p>
+<p>화면 구성: <strong>모델 준비 → 제작 조건 → 견적 확인 → 주문 확정</strong>. 제작 조건은 고객이 직접 고른다. 자연어 3D의 “말로 만들기”와 과거 주문 조건 AI 해석을 혼동하지 않는다.</p>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="820" viewBox="0 0 1200 820">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#59708c"/></marker></defs>
+<rect width="1200" height="820" fill="#f5f7fb"/>
+<style>text{font-family:"Malgun Gothic","Noto Sans CJK KR",sans-serif;fill:#172d46}.box{fill:white;stroke:#cad5e3;stroke-width:2}.arrow{fill:none;stroke:#59708c;stroke-width:2.5;marker-end:url(#a)}.tiny{font-size:16px;fill:#53657d}</style>
+<text x="45" y="55" font-size="30" font-weight="700">Flickdone | 모델 분석에서 견적·검토까지</text>
+<text x="45" y="88" class="tiny">현재 통합 분석기 0.2.8 · 그림은 작업 단계 안내이며 실제 서비스 화면 캡처가 아님</text>
+<rect x="70" y="125" width="470" height="105" rx="16" class="box" style="fill:white"/>
+<text x="90" y="159" font-size="20" font-weight="700">1. 모델 준비</text>
+<text x="90" y="190" font-size="17">STL/OBJ 업로드 또는 3D 생성</text>
+<text x="90" y="216" font-size="17">원본 단위 mm / inch 확인</text>
+<path d="M305 230 V250" class="arrow"/>
+<rect x="70" y="250" width="470" height="105" rx="16" class="box" style="fill:#e7efff"/>
+<text x="90" y="284" font-size="20" font-weight="700">2. 형상 측정</text>
+<text x="90" y="315" font-size="17">크기 · 부피 · 면적 · 두께</text>
+<text x="90" y="341" font-size="17">미세 피처 · 공동 · 교차 검사</text>
+<path d="M305 355 V375" class="arrow"/>
+<rect x="70" y="375" width="470" height="105" rx="16" class="box" style="fill:#e7efff"/>
+<text x="90" y="409" font-size="20" font-weight="700">3. BE 판정 · 가격</text>
+<text x="90" y="440" font-size="17">고객이 고른 제작 조건</text>
+<text x="90" y="466" font-size="17">DFM 규칙 + 가격 + RAG</text>
+<path d="M305 480 V500" class="arrow"/>
+<rect x="70" y="500" width="470" height="105" rx="16" class="box" style="fill:white"/>
+<text x="90" y="534" font-size="20" font-weight="700">4. 견적 · 고객 확인</text>
+<text x="90" y="565" font-size="17">조건이 충족되면 QUOTED</text>
+<text x="90" y="591" font-size="17">주문 시 필요한 WARN 확인</text>
+<path d="M305 605 V625" class="arrow"/>
+<rect x="70" y="625" width="470" height="105" rx="16" class="box" style="fill:white"/>
+<text x="90" y="659" font-size="20" font-weight="700">5. 주문 · 운영</text>
+<text x="90" y="690" font-size="17">주문 정보 · 상태 추적</text>
+<text x="90" y="716" font-size="17">운영자/기업 생산 단계 연결</text>
+<rect x="695" y="285" width="420" height="235" rx="16" class="box" style="fill:#fff0e6"/>
+<text x="715" y="319" font-size="20" font-weight="700">운영자 확인 · IN_REVIEW</text>
+<text x="715" y="350" font-size="17">제작 검사 미완료 → ANALYSIS_FAILED</text>
+<text x="715" y="376" font-size="17">DFM FAIL · 키워드 등 검토 사유</text>
+<text x="715" y="402" font-size="17">기본 형상이 온전하면 가격 계산 가능</text>
+<text x="715" y="428" font-size="17">가격 표시 ≠ 자동 제작 승인</text>
+<path d="M540 305 H630 V335 H695" class="arrow"/>
+<path d="M540 430 H695" class="arrow"/>
+<rect x="695" y="575" width="420" height="130" rx="16" class="box" style="fill:#f8f1ff"/>
+<text x="715" y="609" font-size="20" font-weight="700">밀폐 공동 주의</text>
+<text x="715" y="640" font-size="17">공동 WARN만으로 검토되지는 않음</text>
+<text x="715" y="666" font-size="17">제작 수락·레진 비용은 팀 확인</text>
+<text x="75" y="790" class="tiny">기하 측정 · 제조 정책 · 가격 · 고객 동의 · 운영자 검토는 서로 다른 책임</text></svg>
+<h2>2. 시작 전 준비</h2>
+<ul>
+<li>발표용 환경·이미지 SHA·BE/워커 분석기 <code>0.2.8</code> 일치 확인. 단순히 merged라고 배포 완료로 판단하지 않는다.</li>
+<li>DB·활성 정책·Object Storage·형상 분석 consumer가 준비되어 있어야 한다. GPU 선택 시에는 Qwen·GPU Pull·CPU 후처리도 준비한다.</li>
+<li>시연 환경의 저장소가 운영 KakaoCloud가 아니면 FE 보안 헤더(CSP)가 파일 올리기·3D 미리보기를 막는다. 포팅 매뉴얼 5.4대로 <code>CSP_STORAGE_ORIGINS</code>를 맞추고 브라우저 콘솔에 CSP 위반이 없는지 본다.</li>
+<li>시험용 CUSTOMER와 OPERATOR/ADMIN을 별도로 준비한다. 실제 비밀번호는 제출물에 넣지 않는다.</li>
+<li>공식 더미 데이터에서 작은 정상 모델과 검토 모델을 준비한다. 로컬 자료의 <code>shapes_metadata.csv</code>에서 shape_id와 file_name을 확인한다.</li>
+<li>권장 파일: SHP-001(상자), SHP-073(벽0.3mm), SHP-089(밀폐 공동, 정책 설명용). 파일 ID와 실제 이름은 CSV로 매칭한다.</li>
+<li>화면에 개인정보·초대 링크·서명 URL이 노출되지 않도록 발표용 데이터만 사용한다.</li>
+<li>작품 기부 기능은 버전 상향 후 작품별 운영 화면 재저장·분석 완료를 확인한다.</li>
+</ul>
+<h2>3. 핵심 시간표</h2>
+<table>
+<thead>
+<tr>
+<th>시간</th>
+<th>화면</th>
+<th>보여 줄 내용</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0:00~0:40</td>
+<td>홈 <code>/</code></td>
+<td>파일 업로드와 생성형3D를 견적·주문에 잇는 서비스</td>
+</tr>
+<tr>
+<td>0:40~2:00</td>
+<td><code>/quote/new</code></td>
+<td>파일 선택·원본 단위·3D 미리보기</td>
+</tr>
+<tr>
+<td>2:00~3:20</td>
+<td><code>/quotes/[quoteNo]/edit</code></td>
+<td>고객의 재질·수량·후공정 선택·저장</td>
+</tr>
+<tr>
+<td>3:20~4:40</td>
+<td><code>/quotes/[quoteNo]</code></td>
+<td>DFM·가격·납기·경고 확인</td>
+</tr>
+<tr>
+<td>4:40~5:40</td>
+<td><code>/quotes/[quoteNo]/order</code></td>
+<td>경고 동의·주문자/받는 분·주문 정보</td>
+</tr>
+<tr>
+<td>5:40~6:50</td>
+<td><code>/orders/[orderNo]</code></td>
+<td>주문 상태·입금/생산 단계 추적</td>
+</tr>
+<tr>
+<td>6:50~8:30</td>
+<td><code>/backoffice/ops/reviews</code></td>
+<td>실패·미완료의 근거와 운영자 검토</td>
+</tr>
+<tr>
+<td>선택</td>
+<td>말로 만들기·작품 전시·통계</td>
+<td>GPU 생성 또는 부가 기능</td>
+</tr>
+</tbody>
+</table>
+<h2>4. 고객 정상 흐름</h2>
+<h3>4.1 홈·로그인</h3>
+<ol>
+<li>홈에서 견적 시작 진입 버튼을 선택해 모델 준비 화면으로 간다.</li>
+<li>견적은 비회원 흐름도 있으나 주문·생성형3D 시연에는 발표용 CUSTOMER로 로그인한다.</li>
+<li>운영자와 고객을 같은 탭에서 번갈아 로그인하지 말고 별도 브라우저 프로필로 준비한다. 고객은 <code>/login</code>, 운영자 · 관리자는 <code>/backoffice/login</code>에서 로그인한다(서로 다른 쪽 계정은 받지 않는다).</li>
+</ol>
+<h3>4.2 모델 업로드 — <code>/quote/new</code></h3>
+<ol>
+<li>화면의 <strong>파일 선택</strong>을 누르거나 모델 영역에 작은 STL을 놓는다.</li>
+<li>파일 원본 단위를 <strong>mm</strong>로 확인한다. inch 데이터라면 inch로 선택한다. STL 숫자만 보고 단위를 자동 추정한다고 설명하지 않는다.</li>
+<li>모델 칩과 미리보기, 분석 상태가 나타나는지 확인한다.</li>
+<li>확대/축소·회전으로 파일을 확인한다. 분석이 끝나기 전의 로딩 표시와 결과를 구분한다.</li>
+</ol>
+<p>예상 결과: 업로드 완료 후 견적 초안 번호가 생기고 <code>/quotes/[quoteNo]/edit</code>로 진행한다. 읽기 실패라면 아무 값이나 0으로 채워 견적하지 않는다.</p>
+<h3>4.3 제작 조건 — <code>/quotes/[quoteNo]/edit</code></h3>
+<ol>
+<li>위쪽 모델 칩에서 대상 품목을 고른다.</li>
+<li>오른쪽 제작 조건에서 <strong>재질 → 수량 → 후공정 → 지원 레이어 두께</strong>를 선택한다.</li>
+<li>각 파일의 조건이 저장되고 예상 금액이 갱신되는지 확인한다.</li>
+<li>정상 파일은 최소 주문 금액을 만족하도록 실제 화면의 안내에 따라 수량/품목을 준비한 뒤 <strong>견적 받기</strong>를 누른다. 임의의 단가나 합계를 발표 자료에 고정하지 않는다.</li>
+</ol>
+<p>예상 결과: 조건을 저장하고 현재 정책·측정값으로 견적을 계산한다. 정책에 없는 후공정 조합은 고객 입력을 검증한다.</p>
+<h3>4.4 견적 결과 — <code>/quotes/[quoteNo]</code></h3>
+<ol>
+<li>품목별 DFM 결과를 펼쳐 메시·장비 크기·벽·미세 피처·오버행·공동을 확인한다.</li>
+<li>선택 재질·수량과 개당/합계·납기·출력 방향을 확인한다.</li>
+<li>DFM 설명의 규칙 근거와 필요 시 AI 보완 설명을 구분한다. 모델 응답이 DFM 수치를 임의로 만드는 것이 아니다.</li>
+<li>조건 변경 버튼을 눌러 재질·후공정 변경 시 유효한 조합과 재계산을 보여 준다.</li>
+</ol>
+<p>예상 결과: 다른 검토 사유가 없는 정상 견적은 QUOTED다. WARN이 항상 운영자 검토라는 뜻은 아니며, 주문 시 고객 확인이 필요한 경고가 있다.</p>
+<h3>4.5 주문 — <code>/quotes/[quoteNo]/order</code></h3>
+<ol>
+<li>주문 정보 진입 후 <strong>DFM 경고 확인</strong>이 있으면 내용을 읽고 동의한다.</li>
+<li>주문자와 받는 분 정보가 같은지/다른지 선택하고 필요한 배송 정보를 입력한다. 회원은 <strong>내 정보</strong>에 저장한 배송지 목록에서 고르거나 새로 입력할 수 있다(배송지 추가 창에 수집·이용 안내가 있다).</li>
+<li>필수 동의·최종 금액·입금 안내를 확인한다. 화면의 실제 시험 계정 정보만 사용한다.</li>
+<li>승인된 시험 환경에서 주문을 확정한다. 이미 생성된 주문을 중복 생성하지 않는다.</li>
+</ol>
+<p>예상 결과: 주문 번호와 주문 상세가 생긴다. 동의가 필요한 WARN을 확인하지 않으면 <code>DFM_WARN_NOT_ACKNOWLEDGED</code>로 거절되고 견적은 유지된다. 계좌 이체가 자동으로 처리되는 서비스라고 설명하지 않는다.</p>
+<h3>4.6 주문 추적 — <code>/orders/[orderNo]</code></h3>
+<p>고객 상세에서 상태 타임라인과 주문 내역·문서 다운로드를 확인한다. 운영자가 시험 입금 확인·생산 상태를 바꾸면 고객 화면에 반영되는지 본다. 실제 기업 MES까지 이번 시연 환경에 연결되어 있는지는 별도로 확인한다.</p>
+<h2>5. 검토·미완료 흐름</h2>
+<h3>5.1 얇은 벽 FAIL</h3>
+<ol>
+<li>SHP-073(0.3mm 벽)을 별도 견적에 올리고 유효한 조건을 선택한다.</li>
+<li><code>MIN_WALL</code>의 측정값·0.4mm FAIL 기준을 확인한다.</li>
+<li>“견적 받기” 과정의 운영자 확인 안내를 읽고 확인한다. 비회원 검토 전환은 로그인 요구가 있을 수 있다.</li>
+<li>IN_REVIEW가 되면 주문 진행 대신 운영자 확인 안내가 보이는지 확인한다.</li>
+</ol>
+<h3>5.2 제작 검사 일부 미완료</h3>
+<p>!442부터 기본 형상이 온전하면 검사 일부 미완료라도 가격은 계산하고 <strong>ANALYSIS_FAILED 검토</strong>로 보낼 수 있다. 이 경로를 보여 주려면 담당자가 사전 확인한 시험 파일을 준비한다. 단순히 대용량 파일이라는 이유로 같은 결과를 보장하지 않는다.</p>
+<p>발표 문구: “가격 계산에 필요한 형상은 구했지만 제작 검사는 확정하지 못해 운영자가 확인합니다.” 자동 제작 승인이나 모든 오류 무시로 설명하지 않는다.</p>
+<h3>5.3 밀폐 공동 WARN</h3>
+<p>SHP-089~092의 부피와 약2mm 벽·ENCLOSED_CAVITY WARN을 확인한다. 현재 공동 WARN만으로 운영자 검토에 보내지는 않으며 주문 경고 확인이 필요하다. <strong>제작 수락·갇힌 레진 비용은 팀 확인 항목</strong>이므로, 합의되지 않은 상태에서 이 파일의 실제 제작 주문을 정상 시연으로 확정하지 않는다.</p>
+<h3>5.4 운영자 검토 — <code>/backoffice/ops/reviews</code></h3>
+<ol>
+<li>OPERATOR/ADMIN 프로필에서 검토 큐를 연다.</li>
+<li>고객 시연 견적 번호를 찾아 상세를 연다.</li>
+<li>품목별 검토 사유·DFM 측정/기준·메시 오류 또는 제외 관측값/위치를 확인한다.</li>
+<li>권한·상태에 맞는 <strong>조건 조정/승인/반려</strong> 흐름을 시험 데이터로 보여 준다. 화면이 요구하는 사유·필수 정보를 입력한다.</li>
+<li>고객 견적 상세를 새로 읽어 QUOTED 또는 REJECTED 변경을 확인한다.</li>
+</ol>
+<p>메시 오류 개수0이 모든 검사가 정상임을 뜻하지 않는다. 개수로 표현하지 못한 형상 문제 문구와 분석 불확실 사유를 함께 읽는다.</p>
+<h2>6. 선택 시연</h2>
+<h3>자연어 3D</h3>
+<ol>
+<li>모델 준비의 <strong>말로 만들기</strong> 진입부에서 “책상 위에 놓는 둥근 연필꽂이”처럼 단순한 형상을 요청한다.</li>
+<li>생성 계획 확인 카드를 읽고 <strong>이대로 만들기</strong>를 선택한다. 즉시 최종 출력 가능 STL이 생긴다고 약속하지 않는다.</li>
+<li>GPU 생성·CPU 정리·분석 상태를 차례로 확인한다. 새로 생성 중인 경우 사전에 만든 결과도 별도로 준비하되 실제 새 작업 완료인 것처럼 설명하지 않는다.</li>
+<li>결과의 <strong>이 모양으로 진행</strong>으로 견적에 연결하고 제작 조건을 직접 고른다.</li>
+<li>생성된 형상도 DFM·검토를 통과해야 주문 단계로 간다는 점을 설명한다.</li>
+</ol>
+<h3>말로 만들기 마스터 모드 (대체 경로)</h3>
+<p>GPU 생성이 오래 걸리는 발표 환경을 위해 ADMIN이 <code>/backoffice/mastermode</code>(사이드바 메뉴 없이 주소로만)에서 시연 모델 STL·대기 시간(5~600초)·보일 이름·대상 고객 계정을 정해 켜 둘 수 있다. 켜져 있으면 대상 고객의 말로 만들기 요청은 GPU 대기열에 들어가지 않고, 정한 시간 뒤 <strong>미리 올린 모델</strong>이 결과로 나온다.</p>
+<ol>
+<li>배포로 분석기 버전이 바뀌었거나 화면용 미리보기가 없는 옛 분석이면 관리 화면에서 <strong>다시 분석</strong>을 눌러 시연 모델 분석을 끝내 둔다. 막힘 경고가 보이면 켜지 않는다.</li>
+<li>시연이 끝나면 반드시 끈다. 켜 둔 채 일반 고객 계정을 대상에 넣지 않는다.</li>
+<li>이 경로의 결과를 실제 새 생성 결과처럼 설명하지 않는다. 마스터 모드 결과로 만든 견적은 제작 검사를 통과로 두므로 정상 견적 시연과 구분한다.</li>
+<li>같은 화면의 <strong>DFM 검증 스위치</strong>(기본 켜짐)는 마스터 모드와 따로 <strong>모든 고객</strong>의 새 견적에 적용된다. 끄면 제작 검사 6개를 통과로 표시하고 경고 동의·DFM 운영자 확인을 만들지 않으며, 백오피스 모든 화면 위에 'DFM 검증 꺼짐' 알림이 뜬다. 시연용으로 껐다면 끝난 뒤 반드시 다시 켠다. 금액을 낼 수 없는 품목은 꺼져 있어도 운영자 확인으로 간다.</li>
+</ol>
+<p>자세한 API·데이터는 <code>docs/api.md</code> 14.3, <code>docs/erd.md</code> 10.2를 따른다.</p>
+<h3>작품·자연어 통계</h3>
+<p>작품 전시는 현재 라우트와 작품 번호를 사전에 확인한다. 분석 버전 전환 후 작품 재저장·기부 금액 준비를 확인한다. 자연어 통계는 ADMIN과 읽기 전용 DB 로그인이 준비됐을 때만 시연한다. 없는 외부 서비스는 제공되는 것처럼 보여 주지 않는다.</p>
+<h2>7. 시연 중 중단 기준과 대체 설명</h2>
+<table>
+<thead>
+<tr>
+<th>상황</th>
+<th>대응</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>모델 서버/GPU 대기</td>
+<td>생성은 선택 시연으로 두고 작은 STL 정상 흐름으로 전환</td>
+</tr>
+<tr>
+<td>버킷 서명 오류</td>
+<td>키를 화면에 출력하지 말고 사전 준비된 영상/설명으로 전환</td>
+</tr>
+<tr>
+<td>분석 미완료</td>
+<td>검토 근거를 보여 준다. 값을 바꾸거나 PASS로 꾸미지 않음</td>
+</tr>
+<tr>
+<td>오래 걸림</td>
+<td>단계 로그와 보호 기한을 설명. 30초 목표를 모든 파일 보증으로 말하지 않음</td>
+</tr>
+<tr>
+<td>주문·입금 상태 혼동</td>
+<td>실제 결제를 새로 반복하지 말고 시험 주문 번호·운영자 상태를 대조</td>
+</tr>
+</tbody>
+</table>
+<p>원본 화면 설계 <code>docs/screens.md</code>에는 과거 AI 대화 설명이 일부 남아 있을 수 있다. 충돌하면 이 문서의 기준 커밋에 있는 <code>quote-edit.tsx</code>의 직접 조건 선택 경로를 우선한다. 이번 시나리오는 실제 클릭 리허설 완료 기록이 아니며 발표 전 한 번 전체 확인한다.</p></section>
+<section id="doc-5"><h1>05. 환경변수·설정 파일 목록</h1>
+<p>원본은 기준 커밋의 <code>.env.example</code>과 <code>backend/src/config/env.ts</code>다. 실제 <code>.env</code>를 복사한 자료가 아니다. 빈 선택 키는 삭제하거나 비워도 되는지 원본 검증 규칙을 따른다. 모든 키를 FE에 전달하지 않는다.</p>
+<h2>파일과 주입 시점</h2>
+<table>
+<thead>
+<tr>
+<th>파일</th>
+<th>누가 읽나</th>
+<th>주의</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>루트 <code>.env</code></td>
+<td>로컬 BE/Drizzle, Node <code>--env-file</code>로 띄운 도구</td>
+<td>기존 파일 덮어쓰기 금지</td>
+</tr>
+<tr>
+<td><code>frontend/.env.local</code></td>
+<td>Next 개발/빌드</td>
+<td>API_ORIGIN; NEXT_PUBLIC 값은 브라우저 공개</td>
+</tr>
+<tr>
+<td>서버 BE 환경파일</td>
+<td>Compose backend <code>env_file</code></td>
+<td>DB·JWT·저장소·큐·모델·SMTP</td>
+</tr>
+<tr>
+<td><code>dev.compose.env</code> / <code>qa.compose.env</code></td>
+<td>Compose 치환</td>
+<td>이미지명·BACKEND_ENV_FILE 경로·CSP 출처</td>
+</tr>
+<tr>
+<td><code>analysis.env</code></td>
+<td>분석 워커</td>
+<td>WORKER_ANALYZER_VERSION=0.2.8, 분석 구독</td>
+</tr>
+<tr>
+<td><code>nl3d.env</code></td>
+<td>자연어3D CPU</td>
+<td>후처리 전용 구독·기한/RSS</td>
+</tr>
+<tr>
+<td>GPU 환경</td>
+<td>GPU Pull 워커</td>
+<td>GPU 서비스 토큰·BE 주소·모델 경로, DB키 불필요</td>
+</tr>
+<tr>
+<td>GitLab Variables</td>
+<td>Runner/배포 스크립트</td>
+<td>Protected/Masked, SSH 키·known_hosts는 File 타입</td>
+</tr>
+</tbody>
+</table>
+<p><code>--env-file</code>은 Compose 변수 치환용이고 서비스에 자동 전달되는 것이 아니다. 서버 환경파일을 CI가 자동 갱신한다고 가정하지 않는다. 프로세스가 이미 실행 중이면 파일 변경만으로 적용되지 않는다.</p>
+<h2>전체 루트 예시 키</h2>
+<table>
+<thead>
+<tr>
+<th>키</th>
+<th>사용 범위</th>
+<th>의미·조건</th>
+<th>기본 예시 또는 입력 방식</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PORT</code></td>
+<td>BE</td>
+<td>BE HTTP 포트</td>
+<td><code>3000</code></td>
+</tr>
+<tr>
+<td><code>REVIEW_BUSINESS_START_HOUR</code></td>
+<td>BE</td>
+<td>검토 회신 목표 계산의 KST 영업 시작 시각</td>
+<td><code>9</code></td>
+</tr>
+<tr>
+<td><code>REVIEW_BUSINESS_END_HOUR</code></td>
+<td>BE</td>
+<td>검토 회신 목표 계산의 KST 영업 종료 시각</td>
+<td><code>18</code></td>
+</tr>
+<tr>
+<td><code>DATABASE_URL</code></td>
+<td>BE·CPU</td>
+<td>앱·분석/후처리 저장 DB 접속 URL</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>POSTGRES_DB</code></td>
+<td>Compose</td>
+<td>로컬 첫 초기화 DB 이름</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>POSTGRES_USER</code></td>
+<td>Compose</td>
+<td>로컬 첫 초기화 관리자</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>POSTGRES_PASSWORD</code></td>
+<td>Compose</td>
+<td>로컬 첫 초기화 암호</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>POSTGRES_PORT</code></td>
+<td>Compose</td>
+<td>PC에 바인딩하는 DB 포트. 내부 5432와 구분</td>
+<td><code>5433</code></td>
+</tr>
+<tr>
+<td><code>STATS_DATABASE_URL</code></td>
+<td>BE</td>
+<td>통계 질문용 별도 읽기 로그인. 비우면 해당 API 503</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>JWT_SECRET</code></td>
+<td>BE</td>
+<td>인증 서명 비밀값, 32자 이상</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>TRUST_PROXY_HOPS</code></td>
+<td>BE</td>
+<td>신뢰할 프록시 홉 수, 현재 서버 1</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>SMTP_URL</code></td>
+<td>BE</td>
+<td>메일 접속 URL. 비우면 발송하지 않음</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>MAIL_FROM</code></td>
+<td>BE</td>
+<td>발신 메일 주소</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>APP_ORIGIN</code></td>
+<td>BE</td>
+<td>메일 링크의 FE 주소. 로컬 기본 localhost:3001</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>SUPPLIER_NAME</code></td>
+<td>BE</td>
+<td>문서 PDF 공급자명</td>
+<td><code>flickdone 주식회사 (더미)</code></td>
+</tr>
+<tr>
+<td><code>SUPPLIER_BUSINESS_NUMBER</code></td>
+<td>BE</td>
+<td>문서 PDF 사업자번호</td>
+<td><code>000-00-00000</code></td>
+</tr>
+<tr>
+<td><code>SUPPLIER_ADDRESS</code></td>
+<td>BE</td>
+<td>문서 PDF 공급자 주소</td>
+<td><code>서울특별시 강남구 테헤란로 0 (더미)</code></td>
+</tr>
+<tr>
+<td><code>SUPPLIER_SEAL_IMAGE</code></td>
+<td>BE</td>
+<td>PDF 직인 PNG/JPEG 경로. 선택</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>STORAGE_ENDPOINT</code></td>
+<td>BE·CPU</td>
+<td>서버 SDK 저장소 주소</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>STORAGE_PUBLIC_ENDPOINT</code></td>
+<td>BE</td>
+<td>브라우저/GPU 서명 URL용 주소</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>STORAGE_REGION</code></td>
+<td>BE·CPU</td>
+<td>S3 서명 region. 기본 us-east-1</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>STORAGE_BUCKET</code></td>
+<td>BE·CPU</td>
+<td>일반 버킷명</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>STORAGE_SIGNATURE_BUCKET</code></td>
+<td>BE</td>
+<td>서명용 버킷 표기. Kakao는 프로젝트ID:버킷</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>STORAGE_ACCESS_KEY</code></td>
+<td>BE·CPU</td>
+<td>저장소 역할별 접근 키</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>STORAGE_SECRET_KEY</code></td>
+<td>BE·CPU</td>
+<td>저장소 비밀 키</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>STORAGE_ORPHAN_CLEANUP</code></td>
+<td>BE</td>
+<td>1이면 DB에 없는 오래된 객체 정리. 단독 버킷만 허용</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>NL3D_GPU_API_BASE_URL</code></td>
+<td>GPU</td>
+<td>BE HTTPS 주소. /api/v1 포함</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>NL3D_GPU_WORKER_TOKEN</code></td>
+<td>GPU</td>
+<td>GPU_WORKER scope 서비스 토큰</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>NL3D_GPU_WORKER_ID</code></td>
+<td>GPU</td>
+<td>GPU 워커 식별자</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>NL3D_GPU_WORK_DIR</code></td>
+<td>GPU</td>
+<td>GPU 임시 작업 디렉터리</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>NL3D_GPU_LOG_FILE</code></td>
+<td>GPU</td>
+<td>선택 구조화 로그 파일 경로</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>PUBSUB_ENDPOINT</code></td>
+<td>BE·CPU</td>
+<td>경로 없는 Pub/Sub v2 기본 주소</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>PUBSUB_TOPIC_ID</code></td>
+<td>BE</td>
+<td>형상 분석 발행 토픽 ID</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>PUBSUB_SUBSCRIPTION_ID</code></td>
+<td>분석 CPU</td>
+<td>형상 분석 Pull 구독 ID</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>PUBSUB_ACCESS_KEY</code></td>
+<td>BE·CPU</td>
+<td>환경/역할별 Pub/Sub 접근 키</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>PUBSUB_SECRET_KEY</code></td>
+<td>BE·CPU</td>
+<td>환경/역할별 Pub/Sub 비밀 키</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>PUBSUB_MODEL_JOB_TOPIC_ID</code></td>
+<td>BE</td>
+<td>자연어 3D CPU 발행 토픽 ID</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>PUBSUB_MODEL_JOB_SUBSCRIPTION_ID</code></td>
+<td>후처리 CPU</td>
+<td>자연어 3D CPU Pull 구독 ID</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>NL3D_WORKER_ATTEMPT_SECONDS</code></td>
+<td>후처리 CPU</td>
+<td>CPU 후처리 시도 기한, 기본600초, 허용120~600</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>NL3D_WORKER_RSS_LIMIT_MIB</code></td>
+<td>후처리 CPU</td>
+<td>CPU 후처리 자식 RSS 상한, 기본7168MiB</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>WORKER_ANALYZER</code></td>
+<td>분석 CPU</td>
+<td>신뢰된 Python 모듈:함수</td>
+<td><code>analysis_worker.mesh_analyzer:analyze</code></td>
+</tr>
+<tr>
+<td><code>WORKER_ANALYZER_VERSION</code></td>
+<td>분석 CPU</td>
+<td>BE 요청과 일치할 통합 버전</td>
+<td><code>0.2.8</code></td>
+</tr>
+<tr>
+<td><code>QWEN_BASE_URL</code></td>
+<td>BE·시제품</td>
+<td>모델 호환 API 기본 주소</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>QWEN_API_KEY</code></td>
+<td>BE·시제품</td>
+<td>모델 호출 키</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>QWEN_MODEL</code></td>
+<td>BE·시제품</td>
+<td>담당 서버의 실제 모델명</td>
+<td><code>qwen3.8-27b</code></td>
+</tr>
+<tr>
+<td><code>AI_MVP_ENABLE_MODEL</code></td>
+<td>BE·시제품</td>
+<td>1이면 모델 호출 활성화</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>DFM_EXPLAIN_ENABLE_MODEL</code></td>
+<td>BE</td>
+<td>DFM 보완 설명만 별도 활성화</td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>AI_MODEL_CALL_LIMIT_MODE</code></td>
+<td>BE·시제품</td>
+<td>cumulative 누적 제한 / unlimited 누적만 해제</td>
+<td><code>cumulative</code></td>
+</tr>
+<tr>
+<td><code>AI_MVP_MAX_MODEL_CALLS</code></td>
+<td>BE·시제품</td>
+<td>cumulative일 때 공급자별 누적 호출 상한</td>
+<td><code>80</code></td>
+</tr>
+<tr>
+<td><code>AI_MVP_MODEL_TIMEOUT_MS</code></td>
+<td>BE·시제품</td>
+<td>주문 해석 등 모델 한 번 호출 기한, 최대60000ms</td>
+<td><code>60000</code></td>
+</tr>
+<tr>
+<td><code>AI_SPEC_TIMEOUT_MS</code></td>
+<td>BE·시제품</td>
+<td>기존 사양 전사 경로 기한. 현행 글자 PDF 경로와 구분</td>
+<td><code>120000</code></td>
+</tr>
+<tr>
+<td><code>AI_MVP_PORT</code></td>
+<td>시제품</td>
+<td>운영 BE와 별도인 시제품 서버 포트</td>
+<td><code>4317</code></td>
+</tr>
+<tr>
+<td><code>AI_INTAKE_SOURCE_REVISION</code></td>
+<td>BE·시제품</td>
+<td>직접 검증 보고서 소스 SHA. CI_COMMIT_SHA 우선</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>API_ORIGIN</code></td>
+<td>FE</td>
+<td>Next의 개발용 BE 프록시. 서버는 비움</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>CSP_STORAGE_ORIGINS</code></td>
+<td>FE</td>
+<td>FE CSP 저장소 출처. 서버는 compose.env로 FE 전달</td>
+<td>비움(운영 KakaoCloud 저장소)</td>
+</tr>
+<tr>
+<td><code>NEXT_PUBLIC_DEPOSIT_BANK</code></td>
+<td>FE</td>
+<td>브라우저 공개 입금 은행, 빌드 시 고정</td>
+<td>비움(코드의 시연용 더미 계좌)</td>
+</tr>
+<tr>
+<td><code>NEXT_PUBLIC_DEPOSIT_ACCOUNT</code></td>
+<td>FE</td>
+<td>브라우저 공개 입금 계좌, 빌드 시 고정</td>
+<td>비움(코드의 시연용 더미 계좌)</td>
+</tr>
+<tr>
+<td><code>NEXT_PUBLIC_DEPOSIT_HOLDER</code></td>
+<td>FE</td>
+<td>브라우저 공개 예금주, 빌드 시 고정</td>
+<td>비움(코드의 시연용 더미 계좌)</td>
+</tr>
+<tr>
+<td><code>FRONTEND_IMAGE</code></td>
+<td>Compose</td>
+<td>load된 FE 이미지:태그</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>BACKEND_IMAGE</code></td>
+<td>Compose</td>
+<td>load된 BE 이미지:태그</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>BACKEND_ENV_FILE</code></td>
+<td>Compose</td>
+<td>BE 비밀 환경파일의 서버 경로</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>DEV_DEPLOY_HOST</code></td>
+<td>GitLab CI</td>
+<td>Dev 웹 SSH 호스트</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>QA_DEPLOY_HOST</code></td>
+<td>GitLab CI</td>
+<td>QA 웹 SSH 호스트</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>DEV_DEPLOY_SSH_KEY</code></td>
+<td>GitLab CI</td>
+<td>Dev 웹 배포 SSH 개인키 File 변수</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>QA_DEPLOY_SSH_KEY</code></td>
+<td>GitLab CI</td>
+<td>QA 웹 배포 SSH 개인키 File 변수</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>SSH_KNOWN_HOSTS</code></td>
+<td>GitLab CI</td>
+<td>신뢰 경로로 확인한 호스트 공개키 File 변수</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>DEV_WORKER_DEPLOY_HOST</code></td>
+<td>GitLab CI</td>
+<td>Dev CPU 사설 SSH 호스트</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>QA_WORKER_DEPLOY_HOST</code></td>
+<td>GitLab CI</td>
+<td>QA CPU 사설 SSH 호스트</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>DEV_WORKER_DEPLOY_USER</code></td>
+<td>GitLab CI</td>
+<td>Dev CPU 배포 계정</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>QA_WORKER_DEPLOY_USER</code></td>
+<td>GitLab CI</td>
+<td>QA CPU 배포 계정</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+<tr>
+<td><code>DEV_WORKER_DEPLOY_SSH_KEY</code></td>
+<td>GitLab CI</td>
+<td>Dev CPU 전용 SSH 개인키 File 변수</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>QA_WORKER_DEPLOY_SSH_KEY</code></td>
+<td>GitLab CI</td>
+<td>QA CPU 전용 SSH 개인키 File 변수</td>
+<td>보안 채널로 주입</td>
+</tr>
+<tr>
+<td><code>CPU_WORKER_IMAGE</code></td>
+<td>Compose</td>
+<td>load된 CPU 이미지:태그</td>
+<td>환경별 입력 / 선택 여부 원본 확인</td>
+</tr>
+</tbody>
+</table>
+<h2>루트 예시 밖의 GPU 경로 키</h2>
+<p><code>CUDA_VISIBLE_DEVICES</code>, <code>NL3D_GPU_FLUX_DIR</code>, <code>NL3D_GPU_TRELLIS_DIR</code>, <code>NL3D_GPU_TRELLIS_SOURCE</code>, <code>NL3D_GPU_ALCHEMY_DIR</code>, <code>NL3D_GPU_ALCHEMY_SOURCE</code>, <code>NL3D_GPU_BIREFNET_DIR</code>, <code>NL3D_GPU_CUTOUT_PYTHON</code>, <code>NL3D_GPU_BLENDER</code>를 GPU README대로 준비한다. 경로와 파일 해시가 맞는지 검사하고 고객/서버 절대 경로를 공개 문서에 붙이지 않는다.</p>
+<h2>반드시 맞출 조합</h2>
+<ul>
+<li>POSTGRES 계정/DB/포트 ↔ DATABASE_URL, PC localhost ↔ Docker 내부 호스트.</li>
+<li>BE의 <code>ANALYZER_VERSION</code> ↔ Python 통합 분석기 ↔ 서버 <code>WORKER_ANALYZER_VERSION</code> = <strong>0.2.8</strong>.</li>
+<li>BE 형상 토픽 ↔ 분석 구독, CPU 후처리 토픽 ↔ nl3d 구독.</li>
+<li>Object Storage 일반 버킷 ↔ 서명 버킷(같은 버킷의 두 표기), region·public endpoint·CORS.</li>
+<li>APP_ORIGIN ↔ 실제 프론트 도메인, 운영 API_ORIGIN 비움 ↔ Nginx 직접 API 전달.</li>
+<li>FE <code>CSP_STORAGE_ORIGINS</code>(비우면 운영 KakaoCloud Object Storage) ↔ BE <code>STORAGE_PUBLIC_ENDPOINT</code>(없으면 <code>STORAGE_ENDPOINT</code>)의 출처. 서버는 <code>dev.compose.env</code> 또는 QA용 Compose 입력 파일에 적는다(<code>backend.env</code>가 아님). 바꾼 뒤 FE 컨테이너를 다시 만든다.</li>
+<li>STATS_DATABASE_URL ↔ 앱 계정과 다른 최소 권한 읽기 로그인.</li>
+</ul>
+<p>실제 비밀값이 필요한 항목은 담당자의 별도 인수인계로 채운다. 이 목록을 값이 채워진 <code>.env</code>로 제출하지 않는다.</p></section></main></html>

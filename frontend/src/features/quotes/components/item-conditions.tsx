@@ -1,0 +1,148 @@
+'use client';
+
+import { formatQuantity } from '@/lib/format';
+import { PHONE_QUERY, useMediaQuery } from '@/shared/hooks/use-media-query';
+import type { Finish, Material } from '../api/catalog-api';
+import type { DraftQuoteItem, ItemOptionsPatch } from '../api/quotes-api';
+import type {
+  MaterialPrice,
+  MaterialPriceCache,
+} from '../hooks/use-material-prices';
+import { precisionLabel } from '../utils/item-options';
+import { DueDateField, FinishField, QuantityField } from './condition-fields';
+import { MaterialRows } from './material-rows';
+
+type ItemConditionsProps = {
+  quoteNo: string;
+  item: DraftQuoteItem;
+  materials: Material[];
+  finishes: Finish[];
+  dueDate: string | null;
+  /** 지금 조건의 예상 납기 (합계 미리보기). 모르면 null. 희망 수령일 칸 아래에 둔다 (2026-11-13 QA 85번) */
+  expectedDueDate?: string | null;
+  onChange: (patch: ItemOptionsPatch) => void;
+  onDueDateChange: (date: string | null) => void;
+  /** 재질 금액을 부를 수 있다 (분석이 끝난 파일 · 합계 미리보기가 실패하지 않음) */
+  priceable?: boolean;
+  /** 고른 재질 금액을 이미 알면 (파일이 하나라 합계 미리보기의 합계) */
+  selectedPrice?: MaterialPrice;
+  /** 재질 칸에서 받은 금액 (품목을 바꿔도 남게 화면이 들고 있다) */
+  priceCache?: MaterialPriceCache;
+  disabled?: boolean;
+};
+
+/**
+ * 고른 파일의 제작 조건 (와이어프레임 v1.1 QuoteNewConditions '제작 조건' 탭).
+ * 재질 · 고정밀 출력 → 수량 · 희망 수령일 → 후처리. 꼭 정할 칸을 먼저 둔다 (docs/ui-rules.md 3.12).
+ * 출력 방식(docs/screens.md 5장 48번)은 지금 레진만 받아 고를 것이 없어 칸을 두지 않고 재질 제목 옆에 한 줄로 알린다.
+ * 고를 수 없는 카드 두 장(약 110px)이 조건 칸 맨 위를 차지해 수량이 아래로 밀렸다. 필라멘트를 받으면 다시 고르는 칸으로 둔다
+ * 칸 번호는 쓰지 않는다(5장 5번). AI가 채운 칸의 '추천' 표시는 뺐다(2026-11-14 2차 QA 3 · 33번), 용도는 P1.
+ * 수량 · 후처리 칸은 05-2 조건 바꾸기와 함께 쓴다(condition-fields.tsx).
+ * 재질은 금액이 붙은 세 개 + '다른 재질 보기'로 둔다. 휴대폰은 라디오 줄, 데스크톱은 칩(material-rows.tsx, 5장 7번 · 58번)
+ */
+export function ItemConditions({
+  quoteNo,
+  item,
+  materials,
+  finishes,
+  dueDate,
+  expectedDueDate = null,
+  onChange,
+  onDueDateChange,
+  priceable = false,
+  selectedPrice,
+  priceCache,
+  disabled = false,
+}: Readonly<ItemConditionsProps>) {
+  const { options, draftOptions } = item;
+  // 재질 줄 · 칩은 다른 부품이라 CSS가 아니라 폭을 보고 나눈다(둘 다 그리면 금액을 두 번 부른다)
+  const phone = useMediaQuery(PHONE_QUERY);
+
+  return (
+    // 열 최소 폭을 0으로 둔다(grid-cols-1 = minmax(0, 1fr)). 열을 정하지 않으면 줄이기 전 긴 파일 이름 폭만큼 열이 늘어 탭 칸이 옆으로 넘친다
+    // 데스크톱 조건 칸은 폭이 좁아(460px 안팎) 묶음 제목(재질 · 후처리)을 수량 · 희망 수령일 제목과 같은 14px로 맞추고 간격을 줄인다(S15P31D110-345)
+    <div className="grid grid-cols-1 gap-5 lg:gap-4 lg:[&_legend]:mb-2 lg:[&_legend]:text-label">
+      {draftOptions && (
+        <ReferenceConditions
+          options={draftOptions}
+          materials={materials}
+          finishes={finishes}
+        />
+      )}
+
+      <MaterialRows
+        quoteNo={quoteNo}
+        item={item}
+        materials={materials}
+        onChange={onChange}
+        priceable={priceable}
+        selectedPrice={selectedPrice}
+        priceCache={priceCache}
+        disabled={disabled}
+        // 출력 방식은 레진뿐이라 재질 제목 옆에 알린다 (위 설명)
+        note="레진 · 매끈하고 정밀해요"
+        layout={phone ? 'rows' : 'chips'}
+      />
+
+      {/* 꼭 정할 희망 수령일 · 수량을 재질 바로 아래에 둔다. 고르지 않아도 되는 후처리(세척 · 경화는 기본)는 그 아래.
+          데스크톱 고정 높이 칸에서 수량이 스크롤 아래로 숨어 기본 1개로 견적을 받는 일이 없게 (docs/ui-rules.md 3.12).
+          희망 수령일(칸 아래 예상 납기)을 왼쪽, 수량을 그 옆에 둔다 (2026-11-13 QA 85번 후속).
+          두 칸 제목이 같은 줄에 서게 위에 맞춘다 (늘이면 예상 납기가 있는 수령일 높이에 수량 칸이 벌어진다) */}
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <DueDateField
+          value={dueDate}
+          expected={expectedDueDate}
+          onCommit={onDueDateChange}
+          disabled={disabled}
+        />
+        {/* 수량은 오른쪽 칸 가운데에 둔다 (2026-11-13 QA 85번 후속) */}
+        <div className="sm:justify-self-center">
+          <QuantityField
+            key={item.itemNo}
+            value={options.quantity}
+            onCommit={(quantity) => onChange({ quantity })}
+            disabled={disabled}
+          />
+        </div>
+      </div>
+
+      <FinishField
+        materials={materials}
+        finishes={finishes}
+        options={options}
+        onChange={onChange}
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
+function ReferenceConditions({
+  options,
+  materials,
+  finishes,
+}: Readonly<{
+  options: NonNullable<DraftQuoteItem['draftOptions']>;
+  materials: Material[];
+  finishes: Finish[];
+}>) {
+  const material = materials.find(({ code }) => code === options.materialCode);
+  const finishNames = options.finishCodes.map(
+    (code) => finishes.find((finish) => finish.code === code)?.name ?? code,
+  );
+  const conditions = [
+    material?.name ?? options.materialCode,
+    options.quantity === null ? null : formatQuantity(options.quantity),
+    precisionLabel(options.layerHeightMm),
+    ...finishNames,
+  ];
+  return (
+    <div className="grid gap-1 rounded-card bg-secondary p-3 text-label">
+      <p className="font-semibold">참고 조건</p>
+      <p className="wrap-anywhere">{conditions.filter(Boolean).join(' · ')}</p>
+      <p className="text-muted-foreground">
+        금액은 편집 칸에서 선택한 조건과 현재 정책으로 계산돼요.
+      </p>
+    </div>
+  );
+}
